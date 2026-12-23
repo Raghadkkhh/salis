@@ -1,0 +1,103 @@
+//
+//  HomeView.swift
+//  salis
+//
+//  الصفحة الرئيسية (5-A → 5-D): تجمع كل القطع وتربطها بـ HomeViewModel وتمسك التنقل.
+//  الترتيب من فوق لتحت: الشريط العلوي ← التقدم الأسبوعي ← العنوان ← الكاروسيل ← معلومات اللعبة.
+//
+
+import SwiftUI
+
+struct HomeView: View {
+    @State private var viewModel = HomeViewModel()
+
+    var body: some View {
+        NavigationStack(path: $viewModel.path) {
+            ScrollView {
+                content
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.hidden)
+            .background { HomeBackground() }
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: HomeRoute.self) { route in
+                destination(for: route)
+            }
+        }
+        .sheet(isPresented: $viewModel.isAboutPresented) {
+            PlaceholderScreen(title: Text("عن سلس", comment: "عنوان شيت عن سلس (6-A) — مؤقت"))
+                .presentationDetents([.medium, .large])
+        }
+        .environment(\.layoutDirection, .rightToLeft)
+        .preferredColorScheme(.dark)
+    }
+
+    // MARK: - المحتوى
+
+    private var content: some View {
+        VStack(spacing: 0) {
+            HomeTopBar(
+                onAvatarTap: { viewModel.avatarTapped() },
+                onInfoTap: { viewModel.infoTapped() }
+            )
+
+            WeeklyProgressCard(week: viewModel.week)
+                .padding(.top, SalisSpacing.lg)
+
+            Text("جاهز نتمرن اليوم؟", comment: "عنوان الصفحة الرئيسية")
+                .font(SalisFont.title1)
+                .foregroundStyle(SalisColors.indigo50)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, SalisSpacing.screenMargin)
+                .padding(.top, SalisSpacing.xxl)
+                .accessibilityAddTraits(.isHeader)
+
+            GameCarousel(viewModel: viewModel)
+                .padding(.top, SalisSpacing.xl)
+
+            GameInfoView(game: viewModel.selectedGame)
+                .padding(.top, SalisSpacing.sm)
+                .animation(.easeInOut(duration: 0.2), value: viewModel.selectedIndex)
+                .padding(.bottom, SalisSpacing.xxl)
+        }
+    }
+
+    // MARK: - التنقل (شاشات مؤقتة لين تجهز)
+
+    @ViewBuilder
+    private func destination(for route: HomeRoute) -> some View {
+        switch route {
+        case .gameIntro(let kind):
+            let game = viewModel.games.first { $0.kind == kind }
+            PlaceholderScreen(title: Text(game?.title ?? "اللعبة"))
+        case .profile:
+            PlaceholderScreen(title: Text("الملف الشخصي", comment: "عنوان شاشة الملف الشخصي (7-A) — مؤقت"))
+        }
+    }
+}
+
+// MARK: - شاشة مؤقتة
+
+/// تُستخدم لين تجهز الشاشات الحقيقية (مقدمة اللعبة، الملف الشخصي، عن سلس)
+private struct PlaceholderScreen: View {
+    let title: Text
+
+    var body: some View {
+        VStack(spacing: SalisSpacing.sm) {
+            title
+                .font(SalisFont.title)
+                .foregroundStyle(SalisColors.indigo50)
+            Text("قريبًا", comment: "نص مؤقت في شاشة لسا ما انبنت")
+                .font(SalisFont.secondary)
+                .foregroundStyle(SalisColors.indigo200)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(SalisColors.navy800)
+    }
+}
+
+// MARK: - Preview
+
+#Preview {
+    HomeView()
+}
