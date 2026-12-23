@@ -5,14 +5,13 @@
 //  Created by Raghad Alsnaie on 20/12/2026.
 //
 
-
 import SwiftUI
 
 @main
 struct salisApp: App {
-var body: some Scene {
-WindowGroup {
-ContentView()
-}
-}
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+        }
+    }
 }

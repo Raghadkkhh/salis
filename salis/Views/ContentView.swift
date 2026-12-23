@@ -7,19 +7,27 @@
 
 import SwiftUI
 
+/// الشاشة الأساسية للتطبيق: تعرض شاشة البداية أول، ولما يخلص الانميشن تنتقل للرئيسية تلقائياً
 struct ContentView: View {
+    @State private var showSplash = true
+
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
+        ZStack {
+            if showSplash {
+                SalisSplashView {
+                    withAnimation(.easeInOut(duration: 0.4)) {
+                        showSplash = false
+                    }
+                }
+                .transition(.opacity)
+            } else {
+                HomeView()
+                    .transition(.opacity)
+            }
         }
-        .padding()
     }
 }
 
 #Preview {
     ContentView()
 }
-
