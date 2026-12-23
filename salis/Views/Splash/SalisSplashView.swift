@@ -31,6 +31,8 @@ struct SalisSplashView: View {
     /// طول الدورة بالثواني. كل التوقيتات نسبة منه:
     /// الشعار يكتمل عند ٦٠٪ (٣٫٦ ث)، والكلام يخلص تقريباً عند ٤٫٤ ث
     private let duration: Double = 6
+    /// كم ننزّل الشعار والكلام تحت (بنقاط التصميم 393×852) — نزّلناها شوي بطلب مها
+    private let verticalShift: CGFloat = 50
     /// كم ثانية يبقى الكلام ظاهر قبل ما ننتقل للهوم (عشان يمديه يقراه)
     private let readingTime: Double = 1.5
 
@@ -51,11 +53,13 @@ struct SalisSplashView: View {
                     }
                     .environment(\.layoutDirection, .leftToRight)   // الرسم بإحداثيات ثابتة
                     .opacity(reduceMotion ? 1 : globalFade(u))
+                    .offset(y: verticalShift * s)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
 
                     // الكلام
                     texts(s: s, t: t)
+                        .offset(y: verticalShift * s)
                 }
             }
         }
