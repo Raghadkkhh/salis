@@ -2,33 +2,78 @@
 //  ContentView.swift
 //  salis
 //
-//  Root: onboarding (first launch) → home. Every change is a fade.
-//  Also holds the temporary home screen.
+//  First launch: splash + «يلا نبدأ» → onboarding → home.
+//  Later launches: splash → home.
 //
 
 import SwiftUI
 
 struct ContentView: View {
     @State private var appViewModel = AppViewModel()
+    @State private var showSplash = true
+    @State private var showStartButton = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// True until the user finishes onboarding once.
+    private var isFirstLaunch: Bool { appViewModel.profile == nil }
 
     var body: some View {
         ZStack {
             Color.navy800
                 .ignoresSafeArea()
 
-            switch appViewModel.phase {
-            case .onboarding:
-                if let onboarding = appViewModel.onboarding {
-                    OnboardingFlow(viewModel: onboarding)
+            if showSplash {
+                splash
+                    .transition(.opacity)
+            } else {
+                switch appViewModel.phase {
+                case .onboarding:
+                    if let onboarding = appViewModel.onboarding {
+                        OnboardingFlow(viewModel: onboarding)
+                            .transition(.opacity)
+                    }
+                case .home:
+                    HomeView()
                         .transition(.opacity)
                 }
+            }
+        }
+    }
 
-            case .home:
-                HomeView(profile: appViewModel.profile) {
-                    appViewModel.resetOnboarding()
+    // MARK: - Splash
+
+    private var splash: some View {
+        SalisSplashView(onFinish: {
+            // Returning users go straight to home. New users tap the button.
+            if !isFirstLaunch { closeSplash() }
+        })
+        .overlay(alignment: .bottom) {
+            if isFirstLaunch && showStartButton {
+                Button {
+                    appViewModel.onboarding?.startTapped()
+                    closeSplash()
+                } label: {
+                    Text(L10n.Welcome.cta)
                 }
+                .buttonStyle(PrimaryButtonStyle())
+                .padding(.horizontal, 20)
+                .padding(.bottom, 28)
                 .transition(.opacity)
             }
+        }
+        .ignoresSafeArea()
+        .task {
+            // The button appears once the splash text is showing.
+            try? await Task.sleep(for: .seconds(reduceMotion ? 0.5 : 4.5))
+            withAnimation(.easeOut(duration: 0.4)) {
+                showStartButton = true
+            }
+        }
+    }
+
+    private func closeSplash() {
+        withAnimation(.easeInOut(duration: 0.4)) {
+            showSplash = false
         }
     }
 }
@@ -41,8 +86,7 @@ private struct OnboardingFlow: View {
         ZStack {
             switch viewModel.step {
             case .welcome:
-                // Maha's splash. Its «يلا نبدأ» button opens the prayer screen.
-                SalisSplashView(onStart: { viewModel.startTapped() })
+                WelcomeView(viewModel: viewModel)
                     .transition(.opacity)
             case .prayer:
                 PrayerView(viewModel: viewModel)
@@ -58,79 +102,6 @@ private struct OnboardingFlow: View {
     }
 }
 
-// MARK: - Temporary home
-
-struct HomeView: View {
-    let profile: UserProfile?
-    let onReset: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(L10n.Home.title)
-                        .font(AppFont.text(.title, .bold))
-                        .foregroundStyle(Color.textPrimary)
-                        .accessibilityAddTraits(.isHeader)
-
-                    if let goals = profile?.goals, !goals.isEmpty {
-                        Text(L10n.Home.goals)
-                            .font(AppFont.text(.headline))
-                            .foregroundStyle(Color.yellow500)
-                            .padding(.top, 8)
-
-                        ForEach(goals) { goal in
-                            HStack(spacing: 10) {
-                                Text(verbatim: goal.position.arabicDigits)
-                                    .font(AppFont.text(.footnote, .bold))
-                                    .foregroundStyle(Color.navy800)
-                                    .frame(width: 28, height: 28)
-                                    .background(RoundedRectangle(cornerRadius: 7).fill(goal.badgeColor))
-                                    .accessibilityHidden(true)
-                                Text(goal.title)
-                                    .font(AppFont.text(.body))
-                                    .foregroundStyle(Color.textPrimary)
-                            }
-                        }
-                    }
-
-                    NavigationLink {
-                        BirdGameView()
-                    } label: {
-                        Text(L10n.Home.birdTest)
-                    }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .padding(.top, 24)
-
-                    Button(action: onReset) {
-                        Text(L10n.Home.reset)
-                            .font(AppFont.text(.body, .medium))
-                            .foregroundStyle(Color.textSecondary)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .strokeBorder(Color.indigo400, lineWidth: 1)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(20)
-            }
-            .background {
-                WelcomeBackground()
-            }
-        }
-    }
-}
-
-// MARK: - Previews
-
-#Preview("App") {
+#Preview {
     ContentView().salisPreview()
-}
-
-#Preview("Home") {
-    HomeView(profile: UserProfile(goals: [.confidence, .professional], completedAt: Date()), onReset: {})
-        .salisPreview()
 }

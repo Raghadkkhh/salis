@@ -16,6 +16,9 @@ enum SalisFont {
     /// العنوان الكبير · 34 · Bold — مثال: «جاهز نتمرن اليوم؟»
     static let largeTitle = Font.system(.largeTitle, weight: .bold)
 
+    /// عنوان الشاشة · 28 · Bold — مثال: «جاهز نتمرن اليوم؟» في الهوم
+    static let title1 = Font.system(.title, weight: .bold)
+
     /// عنوان · 22 · Semibold — مثال: «ممر الكلمات»
     static let title = Font.system(.title2, weight: .semibold)
 

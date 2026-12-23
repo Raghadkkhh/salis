@@ -1,9 +1,3 @@
-//
-//  salisApp.swift
-//  salis
-//
-//  Created by Raghad Alsnaie on 20/12/2026.
-//
 import SwiftUI
 
 @main
