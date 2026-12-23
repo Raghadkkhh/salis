@@ -42,7 +42,7 @@ enum AppFont {
 
 // MARK: - Layout (from the prototype, iPhone 390 × 844)
 
-enum Layout {
+enum OnboardingLayout {
     /// Height of the safe area on the prototype phone (844 − 47 top − 34 bottom).
     static let designSafeHeight: CGFloat = 763
     /// Side margin of cards and goal rows.
@@ -120,9 +120,9 @@ struct BottomButton: View {
         .buttonStyle(PrimaryButtonStyle())
         .disabled(!isEnabled)
         .accessibilityHint(hint ?? Text(verbatim: ""))
-        .padding(.horizontal, Layout.buttonMargin)
+        .padding(.horizontal, OnboardingLayout.buttonMargin)
         .padding(.top, 12)
-        .padding(.bottom, Layout.buttonBottom)
+        .padding(.bottom, OnboardingLayout.buttonBottom)
     }
 }
 

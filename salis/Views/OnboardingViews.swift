@@ -198,7 +198,7 @@ struct WelcomeView: View {
 
             GeometryReader { geo in
                 // 1 on the prototype phone, smaller or larger on other phones.
-                let k = min(max(geo.size.height / Layout.designSafeHeight, 0.8), 1.15)
+                let k = min(max(geo.size.height / OnboardingLayout.designSafeHeight, 0.8), 1.15)
 
                 VStack(alignment: .leading, spacing: 0) {
                     // Animated سلس logo across the full width
@@ -260,7 +260,7 @@ struct PrayerView: View {
             GlowBackground(variant: .prayer)
 
             GeometryReader { geo in
-                let k = min(max(geo.size.height / Layout.designSafeHeight, 0.8), 1.15)
+                let k = min(max(geo.size.height / OnboardingLayout.designSafeHeight, 0.8), 1.15)
 
                 VStack(spacing: 0) {
                     VStack(spacing: 25 * k) {
@@ -288,7 +288,7 @@ struct PrayerView: View {
                 }
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
-                .padding(.horizontal, Layout.margin)
+                .padding(.horizontal, OnboardingLayout.margin)
                 .padding(.top, 209 * k)
                 .opacity(viewModel.isVerseVisible ? 1 : 0)
                 .offset(y: viewModel.isVerseVisible || reduceMotion ? 0 : 10)
@@ -473,7 +473,7 @@ struct GoalsView: View {
                     }
                 }
                 .padding(.top, 44)
-                .padding(.horizontal, Layout.margin)
+                .padding(.horizontal, OnboardingLayout.margin)
 
                 Text(L10n.Goals.counter(selected: viewModel.selectedGoals.count.arabicDigits,
                                         total: viewModel.goals.count.arabicDigits))
