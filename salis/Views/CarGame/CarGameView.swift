@@ -329,10 +329,10 @@ private struct PlayRoadView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let h = geo.size.height
-            let horizon = h * 0.36
-            let carY = h * 0.80
+            let horizon = h * 0.34
+            let carY = h * 0.62
             let cx = w / 2
-            let roadHalfAtCar = w * 0.34
+            let roadHalfAtCar = w * 0.26
 
             let bottomScale = (h - horizon) / (carY - horizon)
 

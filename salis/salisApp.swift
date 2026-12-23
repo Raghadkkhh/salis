@@ -22,7 +22,7 @@ struct salisApp: App {
                 }
                 .transition(.opacity)
             } else {
-                ContentView()
+                CarGameFlow()  
                     .transition(.opacity)
             }
         }
