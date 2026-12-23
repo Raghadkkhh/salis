@@ -34,6 +34,8 @@ struct TabooMyTurnView: View {
     var onTimeUp: () -> Void
     /// Called when I tap "عط الدور" after my time ends. Gives the next player (nil if no one).
     var onPassTurn: (LobbyPlayer?) -> Void
+    /// Who can explain next (players who haven't had a turn yet). nil: everyone after me.
+    var nextChoices: [LobbyPlayer]?
 
     init(players: [LobbyPlayer] = [
         LobbyPlayer(name: "ريم", isMe: true, isReady: true, avatar: .girlLongHair),
@@ -53,7 +55,8 @@ struct TabooMyTurnView: View {
          onExit: @escaping () -> Void = {},
          onGuessed: @escaping (LobbyPlayer, TabooWord) -> Void = { _, _ in },
          onTimeUp: @escaping () -> Void = {},
-         onPassTurn: @escaping (LobbyPlayer?) -> Void = { _ in }) {
+         onPassTurn: @escaping (LobbyPlayer?) -> Void = { _ in },
+         nextChoices: [LobbyPlayer]? = nil) {
         self.players = players
         self.words = words
         self.startScore = startScore
@@ -62,6 +65,7 @@ struct TabooMyTurnView: View {
         self.onGuessed = onGuessed
         self.onTimeUp = onTimeUp
         self.onPassTurn = onPassTurn
+        self.nextChoices = nextChoices
     }
 
     @State private var secondsLeft = 180
@@ -77,12 +81,25 @@ struct TabooMyTurnView: View {
     @State private var lastScorer: UUID?
     @State private var burst = 0                    // changes each time someone scores, replays "+١"
     @State private var showPassTurn = false
+    @State private var chosenNextID: UUID?
 
     private var guessers: [LobbyPlayer] { players.filter { !$0.isMe } }
     private var current: TabooWord { words[wordIndex % max(words.count, 1)] }
     private var isTimeUp: Bool { secondsLeft == 0 }
 
     /// The player after me in the room order (wraps around to the start).
+    /// The players I can give the turn to, in room order starting after me.
+    private var choices: [LobbyPlayer] {
+        if let nextChoices { return nextChoices }
+        guard let me = players.firstIndex(where: \.isMe) else { return [] }
+        return (1..<players.count).map { players[(me + $0) % players.count] }
+    }
+
+    /// The one I picked, or the first choice.
+    private var chosenNext: LobbyPlayer? {
+        choices.first { $0.id == chosenNextID } ?? choices.first
+    }
+
     private var nextPlayer: LobbyPlayer? {
         guard let me = players.firstIndex(where: \.isMe), players.count > 1 else { return nil }
         return players[(me + 1) % players.count]
@@ -477,10 +494,45 @@ struct TabooMyTurnView: View {
                 .padding(.vertical, GroupTheme.gutter)
                 .background(GroupTheme.card2, in: .rect(cornerRadius: GroupTheme.radiusCard))
 
+                // Who explains next? (only players who haven't had a turn)
+                if choices.count > 1 {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("مين يشرح بعدك؟")
+                            .font(GroupTheme.secondary.weight(.semibold))
+                            .foregroundStyle(GroupTheme.text)
+                        HStack(spacing: GroupTheme.gutter) {
+                            ForEach(choices) { player in
+                                let isOn = player.id == chosenNext?.id
+                                Button {
+                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                        chosenNextID = player.id
+                                    }
+                                } label: {
+                                    VStack(spacing: 4) {
+                                        PlayerAvatar(avatar: player.avatar, size: 40)
+                                            .padding(3)
+                                            .overlay(Circle().strokeBorder(isOn ? GroupTheme.button : .clear,
+                                                                           lineWidth: 3))
+                                        Text(player.name)
+                                            .font(GroupTheme.caption)
+                                            .foregroundStyle(isOn ? GroupTheme.button : GroupTheme.textOnCard)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(player.name)
+                                .accessibilityAddTraits(isOn ? .isSelected : [])
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
                 Button {
-                    onPassTurn(nextPlayer)
+                    onPassTurn(chosenNext)
                 } label: {
-                    Text(nextPlayer.map { "عط الدور ل\($0.name)" } ?? "كمّل")
+                    Text(chosenNext.map { "عط الدور ل\($0.name)" } ?? "خلّص اللعبة")
                         .font(GroupTheme.buttonFont)
                         .foregroundStyle(GroupTheme.buttonText)
                         .frame(maxWidth: .infinity)

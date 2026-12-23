@@ -43,6 +43,7 @@ enum GroupTheme {
     static let peach         = Color(red: 0xFF / 255, green: 0xE3 / 255, blue: 0xD9 / 255) // #FFE3D9 chosen player
     static let chipBorder    = Color(red: 0xFF / 255, green: 0xD3 / 255, blue: 0xC4 / 255) // #FFD3C4 forbidden word border
     static let forbidden     = Color(red: 0xD7 / 255, green: 0x00 / 255, blue: 0x15 / 255) // #D70015 "لا تقول:"
+    static let panelDeep     = Color(red: 0x13 / 255, green: 0x0F / 255, blue: 0x52 / 255) // #130F52 result screen panel
 
     // MARK: - Fonts (SalisFont, follows Dynamic Type)
 

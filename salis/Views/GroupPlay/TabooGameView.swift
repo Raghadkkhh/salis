@@ -14,22 +14,34 @@ struct TabooGameView: View {
 
     var players: [LobbyPlayer]
     var totalSeconds: Int
-    var onExit: () -> Void
+    /// Called when the game ends (everyone had a turn) or I leave. Opens 10-E.
+    var onFinish: (TabooSessionResult) -> Void
 
     init(players: [LobbyPlayer] = TabooGameView.samplePlayers(me: 0),
          totalSeconds: Int = 180,
-         onExit: @escaping () -> Void = {}) {
+         onFinish: @escaping (TabooSessionResult) -> Void = { _ in }) {
         self.players = players
         self.totalSeconds = totalSeconds
-        self.onExit = onExit
+        self.onFinish = onFinish
     }
 
     /// The host (first player) starts.
     @State private var turnIndex = 0
     @State private var points: [UUID: Int] = [:]
     @State private var latestGuess: TabooGuess?
+    @State private var turnsPlayed = 0
+    @State private var played: Set<Int> = []   // who already explained
+    @State private var startDate = Date()
+    @State private var didFinish = false
 
     private var meIndex: Int { players.firstIndex(where: \.isMe) ?? 0 }
+
+    /// Players who haven't explained yet, in room order after the one explaining now.
+    private var waiting: [LobbyPlayer] {
+        (1..<max(players.count, 1)).map { (turnIndex + $0) % players.count }
+            .filter { !played.contains($0) }
+            .map { players[$0] }
+    }
 
     var body: some View {
         ZStack {
@@ -37,8 +49,9 @@ struct TabooGameView: View {
                 TabooMyTurnView(
                     players: players,
                     totalSeconds: totalSeconds,
-                    onExit: onExit,
-                    onPassTurn: { next in pass(to: next) }
+                    onExit: finish,
+                    onPassTurn: { next in pass(to: next) },
+                    nextChoices: waiting
                 )
                 .transition(.opacity)
             } else {
@@ -48,10 +61,10 @@ struct TabooGameView: View {
                     points: points,
                     latestGuess: latestGuess,
                     totalSeconds: totalSeconds,
-                    onExit: onExit,
+                    onExit: finish,
                     onTimeUp: {
                         // Pretend the explainer taps "عط الدور" (Game Center will do this for real)
-                        let next = players[(turnIndex + 1) % players.count]
+                        let next = waiting.first
                         Task {
                             try? await Task.sleep(for: .seconds(2))
                             pass(to: next)
@@ -92,7 +105,21 @@ struct TabooGameView: View {
         TabooWord(word: "طيارة", forbidden: ["سفر", "مطار", "جناح", "تذكرة", "سماء"])
     ]
 
+    /// The game ends after every player had one turn.
+    private func finish() {
+        guard !didFinish else { return }
+        didFinish = true
+        let me = players[meIndex]
+        let minutes = max(1, Int(Date().timeIntervalSince(startDate) / 60))
+        onFinish(TabooSessionResult(minutes: minutes,
+                                    wordsIGuessed: points[me.id] ?? 0,
+                                    rounds: max(turnsPlayed, 1)))
+    }
+
     private func pass(to next: LobbyPlayer?) {
+        turnsPlayed += 1
+        played.insert(turnIndex)
+        if played.count >= players.count { finish(); return }
         guard let next, let index = players.firstIndex(where: { $0.id == next.id }) else { return }
         withAnimation(.easeInOut(duration: 0.4)) { turnIndex = index }
     }

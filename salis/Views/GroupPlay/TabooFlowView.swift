@@ -13,14 +13,20 @@ struct TabooFlowView: View {
 
     /// Called when the player leaves the game from the first screen.
     var onClose: () -> Void = {}
+    /// Seconds for each turn: 180 in the app, shorter to test.
+    var turnSeconds: Int = 180
 
     private enum Step {
         case entry
         case lobby(code: String?, isHost: Bool)
         case playing
+        case result(TabooSessionResult)
     }
 
     @State private var step: Step = .entry
+    /// The room we are in, kept so "العب مرة ثانية" goes back to the same room and friends.
+    @State private var roomCode = ""
+    @State private var isHost = true
 
     var body: some View {
         ZStack {
@@ -29,8 +35,14 @@ struct TabooFlowView: View {
                 RoomEntryView(
                     game: .taboo,
                     onBack: onClose,
-                    onCreate: { go(.lobby(code: nil, isHost: true)) },          // new room, new code
-                    onJoin: { code in go(.lobby(code: code, isHost: false)) }   // same lobby, their code
+                    onCreate: {                                   // new room, new code
+                        roomCode = RoomCode.make(); isHost = true
+                        go(.lobby(code: roomCode, isHost: true))
+                    },
+                    onJoin: { code in                             // same lobby, their code
+                        roomCode = code; isHost = false
+                        go(.lobby(code: code, isHost: false))
+                    }
                 )
                 .transition(.opacity)
 
@@ -52,7 +64,17 @@ struct TabooFlowView: View {
             case .playing:
                 // 10-B when it is my turn, 10-C when it is someone else's
                 TabooGameView(
-                    onExit: { go(.entry) }   // Later: go to 10-E (TabooResultView)
+                    totalSeconds: turnSeconds,
+                    onFinish: { result in go(.result(result)) }
+                )
+                .transition(.opacity)
+
+            case .result(let result):
+                TabooResultView(
+                    result: result,
+                    onClose: onClose,                       // ✕ → home
+                    onSave: { _, _ in onClose() },          // احفظ وكمّل → home. Later: save the ratings for رحلتي
+                    onPlayAgain: { go(.lobby(code: roomCode, isHost: isHost)) }   // same room, same friends
                 )
                 .transition(.opacity)
             }
@@ -64,8 +86,8 @@ struct TabooFlowView: View {
     }
 }
 
-#Preview {
-    TabooFlowView()
+#Preview("تجربة: ١٥ ثانية لكل دور") {
+    TabooFlowView(turnSeconds: 15)
         .environment(\.layoutDirection, .rightToLeft)
         .preferredColorScheme(.dark)
 }
