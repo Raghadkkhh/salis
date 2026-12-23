@@ -56,8 +56,6 @@ struct SalisSplashView: View {
         // وإلا ينزل كل شي ٥٩ نقطة وينقص الزر تحت
         .ignoresSafeArea()
         .environment(\.layoutDirection, .rightToLeft)
-        // ألوان Assets حالياً لها قيم في Dark بس، فنثبت هذي الشاشة على الداكن
-        .environment(\.colorScheme, .dark)
         .onAppear { startDate = Date() }
         .task {
             // في التطبيق الحقيقي: نوقف الانميشن بعد ما يثبت على الشعار والزر

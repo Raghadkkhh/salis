@@ -20,7 +20,11 @@ enum SalisColors {
     static let indigo500 = Color("Indigo500")
 
     // MARK: - Navy (الكحلي)
+    /// النافذة والشيت (المستوى ٣) · #241D7A
+    static let navy600 = Color("Navy600")
+    /// سطح ٢ · الكروت المتداخلة · #221B70
     static let navy700 = Color("Navy700")
+    /// الخلفية الأساسية (المستوى ١) · #16115E
     static let navy800 = Color("Navy800")
 
     // MARK: - Coral (المرجاني)
