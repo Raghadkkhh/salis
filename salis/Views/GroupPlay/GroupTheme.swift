@@ -38,6 +38,12 @@ enum GroupTheme {
     static let iconButtonFill = Color.white.opacity(SalisIcon.buttonBackgroundOpacity)
     static let dim = Color(red: 0x06 / 255, green: 0x04 / 255, blue: 0x1F / 255).opacity(0.55)
 
+    // Taboo word card colors from the design (not in Assets yet)
+    static let wordCard      = Color(red: 0xF8 / 255, green: 0xC2 / 255, blue: 0xB2 / 255) // #F8C2B2 bottom of the word card
+    static let peach         = Color(red: 0xFF / 255, green: 0xE3 / 255, blue: 0xD9 / 255) // #FFE3D9 chosen player
+    static let chipBorder    = Color(red: 0xFF / 255, green: 0xD3 / 255, blue: 0xC4 / 255) // #FFD3C4 forbidden word border
+    static let forbidden     = Color(red: 0xD7 / 255, green: 0x00 / 255, blue: 0x15 / 255) // #D70015 "لا تقول:"
+
     // MARK: - Fonts (SalisFont, follows Dynamic Type)
 
     static let largeTitle = SalisFont.largeTitle

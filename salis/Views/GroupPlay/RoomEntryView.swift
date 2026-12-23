@@ -33,11 +33,21 @@ enum GroupGame {
 
 struct RoomEntryView: View {
 
-    var game: GroupGame = .taboo
-    var onBack: () -> Void = {}
-    var onCreate: () -> Void = {}
+    var game: GroupGame
+    var onBack: () -> Void
+    var onCreate: () -> Void
     /// Gets the 4-digit code in Arabic digits, e.g. ٤٨٢٧
-    var onJoin: (String) -> Void = { _ in }
+    var onJoin: (String) -> Void
+
+    init(game: GroupGame = .taboo,
+         onBack: @escaping () -> Void = {},
+         onCreate: @escaping () -> Void = {},
+         onJoin: @escaping (String) -> Void = { _ in }) {
+        self.game = game
+        self.onBack = onBack
+        self.onCreate = onCreate
+        self.onJoin = onJoin
+    }
 
     @State private var code = ""
     @FocusState private var isCodeFocused: Bool

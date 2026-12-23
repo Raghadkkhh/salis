@@ -35,18 +35,37 @@ struct TabooLobbyView: View {
 
     /// The room code. Leave it nil when this person creates the room: a new random code is made.
     /// Pass the code when they join someone else's room.
-    var roomCode: String? = nil
+    var roomCode: String?
+    /// true: I made the room, so I see "انطلق". false: I joined, so I wait for the host.
+    var isHost: Bool
     @State private var newRoomCode = RoomCode.make()
-    var players: [LobbyPlayer] = [
-        LobbyPlayer(name: "ريم", isMe: true, isReady: true, avatar: .girlLongHair),
-        LobbyPlayer(name: "سلطان", isMe: false, isReady: true, avatar: .boyShemagh),
-        LobbyPlayer(name: "نورة", isMe: false, isReady: false, avatar: .girlHijab)
-    ]
-    var maxPlayers = 6
+    @State private var isMicOn = false
+    var players: [LobbyPlayer]
+    var maxPlayers: Int
 
-    var onBack: () -> Void = {}
-    var onInvite: () -> Void = {}
-    var onStart: () -> Void = {}
+    var onBack: () -> Void
+    var onInvite: () -> Void
+    var onStart: () -> Void
+
+    init(roomCode: String? = nil,
+         isHost: Bool = true,
+         players: [LobbyPlayer] = [
+            LobbyPlayer(name: "ريم", isMe: true, isReady: true, avatar: .girlLongHair),
+            LobbyPlayer(name: "سلطان", isMe: false, isReady: true, avatar: .boyShemagh),
+            LobbyPlayer(name: "نورة", isMe: false, isReady: false, avatar: .girlHijab)
+         ],
+         maxPlayers: Int = 6,
+         onBack: @escaping () -> Void = {},
+         onInvite: @escaping () -> Void = {},
+         onStart: @escaping () -> Void = {}) {
+        self.roomCode = roomCode
+        self.isHost = isHost
+        self.players = players
+        self.maxPlayers = maxPlayers
+        self.onBack = onBack
+        self.onInvite = onInvite
+        self.onStart = onStart
+    }
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: GroupTheme.gutter), count: 3)
 
@@ -68,8 +87,12 @@ struct TabooLobbyView: View {
                 }
                 .scrollIndicators(.hidden)
 
-                startButton
-                    .padding(.bottom, 16)
+                // Start (or waiting) + a small mic so everyone can mute or unmute
+                HStack(spacing: GroupTheme.gutter) {
+                    startButton
+                    GroupMicButton(isOn: $isMicOn)
+                }
+                .padding(.bottom, 16)
             }
             .padding(.horizontal, GroupTheme.margin)
         }
@@ -81,7 +104,7 @@ struct TabooLobbyView: View {
         HStack {
             IconButton(systemName: "chevron.backward", action: onBack)
             Spacer()
-            Text("رمز الغرفة \(roomCode ?? newRoomCode)")
+            Text("رمز الغرفة \(shownCode)")
                 .font(GroupTheme.caption)
                 .foregroundStyle(GroupTheme.textSecondary)
                 .padding(.horizontal, 14)
@@ -128,10 +151,17 @@ struct TabooLobbyView: View {
                     EmptySlot()
                 }
                 if players.count < maxPlayers {
-                    InviteSlot(action: onInvite)
+                    InviteSlot(message: inviteMessage)
                 }
             }
         }
+    }
+
+    private var shownCode: String { roomCode ?? newRoomCode }
+
+    /// The text sent with the iOS share sheet (WhatsApp, Messages, ...).
+    private var inviteMessage: String {
+        "تعال العب معي «قول بس لا تقول» في سَلس 🎙️\nرمز الغرفة: \(shownCode)"
     }
 
     // Empty places, leaving one place for the invite button
@@ -151,7 +181,25 @@ struct TabooLobbyView: View {
 
     // MARK: Start button
 
+    @ViewBuilder
     private var startButton: some View {
+        if isHost {
+            hostStartButton
+        } else {
+            HStack(spacing: 8) {
+                ProgressView()
+                    .tint(GroupTheme.textHint)
+                Text("ننتظر صاحب الغرفة يبدأ")
+                    .font(GroupTheme.body)
+                    .foregroundStyle(GroupTheme.textHint)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: GroupTheme.mainButtonHeight)
+            .background(GroupTheme.card2, in: .rect(cornerRadius: GroupTheme.radiusButton))
+        }
+    }
+
+    private var hostStartButton: some View {
         Button(action: onStart) {
             Text("انطلق")
                 .font(.system(size: 17, weight: .semibold))
@@ -264,10 +312,11 @@ private struct EmptySlot: View {
 }
 
 private struct InviteSlot: View {
-    let action: () -> Void
+    let message: String
 
     var body: some View {
-        Button(action: action) {
+        // iOS share sheet: the friend gets the room code and types it in "ادخل رمز الغرفة"
+        ShareLink(item: message) {
             VStack(spacing: 8) {
                 Image(systemName: "plus")
                     .font(.system(size: 18))
