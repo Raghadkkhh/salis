@@ -1,5 +1,6 @@
 // salis/Views/Splash/SalisSplashView.swift
 // سلس — انميشن شاشة البداية: خط بنفسجي ← خط أصفر ← موجات صوت ← شعار «سلس» ← الكلام يطلع من فوق لتحت
+// ما فيها زر: بعد ما يخلص الانميشن تنتقل للهوم تلقائياً (onFinish)
 // ملف واحد كامل. انسخيه في مشروعك واستخدمي: SalisSplashView()
 
 import SwiftUI
@@ -7,8 +8,8 @@ import SwiftUI
 struct SalisSplashView: View {
     /// true = يعيد الانميشن على طول (للتجربة). false = يشتغل مرة وحدة ويوقف على الشعار.
     var loops: Bool = false
-    /// يتنادى لما يضغط المستخدم «يلا نبدأ»
-    var onStart: () -> Void = {}
+    /// يتنادى تلقائياً بعد ما يخلص الانميشن ويثبت الكلام شوي (ما فيه زر)
+    var onFinish: () -> Void = {}
 
     @State private var startDate = Date()
     /// يصير true لما يخلص الانميشن، عشان نوقف التحديث ونوفر البطارية
@@ -24,13 +25,14 @@ struct SalisSplashView: View {
     private let chipLine  = SalisColors.indigo500    // حد الشرائح
     private let coral     = SalisColors.coral500     // نقطة «لعب فردي»
     private let lilac     = SalisColors.indigo200    // نقطة «رحلة تقدّم»
-    private let onYellow  = SalisColors.navy800      // نص زر «يلا نبدأ»
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// طول الدورة بالثواني. كل التوقيتات نسبة منه:
-    /// الشعار يكتمل عند ٦٠٪ (٣٫٦ ث)، والكلام والزر يخلصون تقريباً عند ٤٫٥ ث
+    /// الشعار يكتمل عند ٦٠٪ (٣٫٦ ث)، والكلام يخلص تقريباً عند ٤٫٤ ث
     private let duration: Double = 6
+    /// كم ثانية يبقى الكلام ظاهر قبل ما ننتقل للهوم (عشان يمديه يقراه)
+    private let readingTime: Double = 1.5
 
     var body: some View {
         GeometryReader { geo in
@@ -58,15 +60,20 @@ struct SalisSplashView: View {
             }
         }
         // الإحداثيات مرسومة على كامل الشاشة (393×852)، فلازم نتجاهل الـ Safe Area
-        // وإلا ينزل كل شي ٥٩ نقطة وينقص الزر تحت
+        // وإلا ينزل كل شي ٥٩ نقطة
         .ignoresSafeArea()
         .environment(\.layoutDirection, .rightToLeft)
         .onAppear { startDate = Date() }
         .task {
-            // في التطبيق الحقيقي: نوقف الانميشن بعد ما يثبت على الشعار والزر
+            // في التطبيق الحقيقي: نوقف الانميشن بعد ما يثبت على الشعار والكلام، وبعدها ننتقل للهوم
             guard !loops else { return }
-            try? await Task.sleep(for: .seconds(duration * 0.9 + 0.1))
+            // مع Reduce Motion كل شي يطلع على طول، فنستنى وقت القراية بس
+            let showTime = reduceMotion ? 0 : duration * 0.9 + 0.1
+            try? await Task.sleep(for: .seconds(showTime))
             isFinished = true
+            try? await Task.sleep(for: .seconds(readingTime + (reduceMotion ? 1.5 : 0)))
+            guard !Task.isCancelled else { return }
+            onFinish()
         }
     }
 
@@ -94,20 +101,6 @@ struct SalisSplashView: View {
             }
             .fadeDown(textProgress(t, delay: 0.30), s: s)
             .padding(.top, 664 * s)
-
-            Button(action: onStart) {
-                Text(SalisButtonLabel.letsBegin)
-                    .font(SalisFont.button)
-                    .foregroundStyle(onYellow)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: SalisSize.primaryButtonHeight)
-                    .background(yellow, in: RoundedRectangle(cornerRadius: SalisRadius.button, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .fadeDown(textProgress(t, delay: 0.45), s: s)
-            // ما ينضغط الزر وهو لسا مخفي
-            .allowsHitTesting(textProgress(t, delay: 0.45) > 0.9)
-            .padding(.top, 768 * s)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, SalisSpacing.screenMargin)

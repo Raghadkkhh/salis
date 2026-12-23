@@ -73,14 +73,14 @@ struct HomeView: View {
             let game = viewModel.games.first { $0.kind == kind }
             PlaceholderScreen(title: Text(game?.title ?? "اللعبة"))
         case .profile:
-            PlaceholderScreen(title: Text("الملف الشخصي", comment: "عنوان شاشة الملف الشخصي (7-A) — مؤقت"))
+            ProfileView()
         }
     }
 }
 
 // MARK: - شاشة مؤقتة
 
-/// تُستخدم لين تجهز الشاشات الحقيقية (مقدمة اللعبة، الملف الشخصي)
+/// تُستخدم لين تجهز الشاشات الحقيقية (مقدمة اللعبة)
 private struct PlaceholderScreen: View {
     let title: Text
 

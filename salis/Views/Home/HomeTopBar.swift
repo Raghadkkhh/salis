@@ -12,6 +12,9 @@ struct HomeTopBar: View {
     var onAvatarTap: () -> Void = {}
     var onInfoTap: () -> Void = {}
 
+    /// الأفاتار المختار (مشترك مع «حسابي» وشاشات لمياء) — يتحدث على طول لما يتغير
+    @AppStorage(PlayerStorageKey.avatar) private var selectedAvatar = Avatar.fallback.rawValue
+
     /// مقاس الأفاتار في التصميم = 44 (نفس أقل مساحة لمس)
     private let avatarSize = SalisSize.minTouchTarget
 
@@ -32,11 +35,7 @@ struct HomeTopBar: View {
         Button {
             onAvatarTap()
         } label: {
-            Image("avatar")
-                .resizable()
-                .scaledToFill()
-                .frame(width: avatarSize, height: avatarSize)
-                .clipShape(Circle())
+            PlayerAvatar(avatar: Avatar(storedValue: selectedAvatar), size: avatarSize)
                 .overlay(
                     Circle().strokeBorder(SalisColors.yellow500, lineWidth: SalisBorder.selected)
                 )
