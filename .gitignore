@@ -1,0 +1,10 @@
+# إعدادات Xcode الشخصية لكل عضو في الفريق — ما تنرفع
+xcuserdata/
+*.xcuserstate
+
+# ملفات البناء
+DerivedData/
+build/
+
+# ملفات macOS
+.DS_Store
