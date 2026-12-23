@@ -15,7 +15,7 @@ struct LobbyPlayer: Identifiable {
     let name: String
     let isMe: Bool
     let isReady: Bool
-    let avatarColor: Color
+    let avatar: Avatar
 }
 
 // MARK: - Room code
@@ -38,9 +38,9 @@ struct TabooLobbyView: View {
     var roomCode: String? = nil
     @State private var newRoomCode = RoomCode.make()
     var players: [LobbyPlayer] = [
-        LobbyPlayer(name: "ريم", isMe: true, isReady: true, avatarColor: GroupTheme.textHint),
-        LobbyPlayer(name: "سلطان", isMe: false, isReady: true, avatarColor: Color(red: 1, green: 0.89, blue: 0.85)),
-        LobbyPlayer(name: "نورة", isMe: false, isReady: false, avatarColor: GroupTheme.cream)
+        LobbyPlayer(name: "ريم", isMe: true, isReady: true, avatar: .girlLongHair),
+        LobbyPlayer(name: "سلطان", isMe: false, isReady: true, avatar: .boyShemagh),
+        LobbyPlayer(name: "نورة", isMe: false, isReady: false, avatar: .girlHijab)
     ]
     var maxPlayers = 6
 
@@ -218,14 +218,7 @@ private struct PlayerSlot: View {
     var body: some View {
         VStack(spacing: 10) {
             ZStack(alignment: .bottomLeading) {
-                Circle()
-                    .fill(player.avatarColor)
-                    .frame(width: 48, height: 48)
-                    .overlay(
-                        Text(String(player.name.prefix(1)))
-                            .font(.system(size: 17))
-                            .foregroundStyle(GroupTheme.background)
-                    )
+                PlayerAvatar(avatar: player.avatar, size: 48)
                 if player.isReady {
                     Image(systemName: "checkmark")
                         .font(.system(size: 11, weight: .bold))
