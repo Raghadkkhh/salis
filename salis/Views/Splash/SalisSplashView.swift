@@ -1,4 +1,4 @@
-// SalisSplashView.swift
+// salis/Views/Splash/SalisSplashView.swift
 // سلس — انميشن شاشة البداية: خط بنفسجي ← خط أصفر ← موجات صوت ← شعار «سلس» ← الكلام يطلع من فوق لتحت
 // ملف واحد كامل. انسخيه في مشروعك واستخدمي: SalisSplashView()
 
@@ -14,26 +14,30 @@ struct SalisSplashView: View {
     /// يصير true لما يخلص الانميشن، عشان نوقف التحديث ونوفر البطارية
     @State private var isFinished = false
 
-    // MARK: - الألوان (من Assets — القيم موجودة في Xcode)
-    private let navy      = Color("Navy800")      // الخلفية
-    private let yellow    = Color("Yellow500")    // الخط الأصفر والحركات والزر
-    private let indigo    = Color("Indigo400")    // الخط البنفسجي
-    private let title     = Color("Indigo50")     // عنوان «سَلِس» ونص الشرائح
-    private let lavender  = Color("Indigo100")    // جملة الوصف
-    private let chipFill  = Color("Navy700")      // خلفية الشرائح
-    private let chipLine  = Color("Indigo500")    // حد الشرائح
-    private let coral     = Color("Coral500")     // نقطة «لعب فردي»
-    private let lilac     = Color("Indigo200")    // نقطة «رحلة تقدّم»
-    private let onYellow  = Color("Navy800")      // نص زر «يلا نبدأ»
+    // MARK: - الألوان (SalisColors فقط)
+    private let navy      = SalisColors.navy800      // الخلفية
+    private let yellow    = SalisColors.yellow500    // الخط الأصفر والحركات والزر
+    private let indigo    = SalisColors.indigo400    // الخط البنفسجي
+    private let title     = SalisColors.indigo50     // عنوان «سَلِس» ونص الشرائح
+    private let lavender  = SalisColors.indigo100    // جملة الوصف
+    private let chipFill  = SalisColors.navy600      // خلفية الشرائح
+    private let chipLine  = SalisColors.indigo500    // حد الشرائح
+    private let coral     = SalisColors.coral500     // نقطة «لعب فردي»
+    private let lilac     = SalisColors.indigo200    // نقطة «رحلة تقدّم»
+    private let onYellow  = SalisColors.navy800      // نص زر «يلا نبدأ»
 
-    private let duration: Double = 9   // طول الدورة بالثواني
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// طول الدورة بالثواني. كل التوقيتات نسبة منه:
+    /// الشعار يكتمل عند ٦٠٪ (٣٫٦ ث)، والكلام والزر يخلصون تقريباً عند ٤٫٥ ث
+    private let duration: Double = 6
 
     var body: some View {
         GeometryReader { geo in
             let s = geo.size.width / 393          // التصميم مرسوم على عرض 393
-            TimelineView(.animation(paused: isFinished)) { timeline in
+            TimelineView(.animation(paused: isFinished || reduceMotion)) { timeline in
                 let raw = timeline.date.timeIntervalSince(startDate)
-                let t = loops ? raw.truncatingRemainder(dividingBy: duration) : min(raw, duration * 0.9)
+                let t = reduceMotion ? duration * 0.75 : (loops ? raw.truncatingRemainder(dividingBy: duration) : min(raw, duration * 0.9))
                 let u = t / duration                // من 0 إلى 1
 
                 ZStack(alignment: .topLeading) {
@@ -44,8 +48,9 @@ struct SalisSplashView: View {
                         drawWaves(in: &ctx, u: u, s: s)
                     }
                     .environment(\.layoutDirection, .leftToRight)   // الرسم بإحداثيات ثابتة
-                    .opacity(globalFade(u))
+                    .opacity(reduceMotion ? 1 : globalFade(u))
                     .allowsHitTesting(false)
+                    .accessibilityHidden(true)
 
                     // الكلام
                     texts(s: s, t: t)
@@ -69,35 +74,34 @@ struct SalisSplashView: View {
     @ViewBuilder
     private func texts(s: CGFloat, t: Double) -> some View {
         ZStack(alignment: .topLeading) {
-            Text("سَلِس")
-                .font(.system(size: 56 * s, weight: .semibold))
+            Text("سَلِس", comment: "اسم التطبيق في شاشة البداية")
+                .font(.system(size: 56, weight: .semibold))   // ‏56 غير موجود في SalisFont — مقاس الشعار فقط
                 .foregroundStyle(title)
                 .fadeDown(textProgress(t, delay: 0), s: s)
                 .padding(.top, 504 * s)
 
-            Text("أهلًا بك في سلس، تطبيق مساند لذوي التأتأة\nطُوّر بمساعدة أخصائية تخاطب.")
-                .font(.system(size: 17 * s))
-                .lineSpacing(4 * s)
+            Text("أهلًا بك في سلس، تطبيق مساند لذوي التأتأة\nطُوّر بمساعدة أخصائية تخاطب.", comment: "وصف التطبيق في شاشة البداية")
+                .font(SalisFont.body)
                 .foregroundStyle(lavender)
                 .multilineTextAlignment(.leading)
                 .fadeDown(textProgress(t, delay: 0.15), s: s)
                 .padding(.top, 584 * s)
 
             HStack(spacing: 8 * s) {
-                chip("لعب فردي", dot: coral, s: s)
-                chip("لعب جماعي", dot: yellow, s: s)
-                chip("رحلة تقدّم", dot: lilac, s: s)
+                chip(LocalizedStringResource("لعب فردي", comment: "شريحة في شاشة البداية"), dot: coral, s: s)
+                chip(LocalizedStringResource("لعب جماعي", comment: "شريحة في شاشة البداية"), dot: yellow, s: s)
+                chip(LocalizedStringResource("رحلة تقدّم", comment: "شريحة في شاشة البداية"), dot: lilac, s: s)
             }
             .fadeDown(textProgress(t, delay: 0.30), s: s)
             .padding(.top, 664 * s)
 
             Button(action: onStart) {
-                Text("يلا نبدأ")
-                    .font(.system(size: 17 * s, weight: .semibold))
+                Text(SalisButtonLabel.letsBegin)
+                    .font(SalisFont.button)
                     .foregroundStyle(onYellow)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 56 * s)
-                    .background(yellow, in: RoundedRectangle(cornerRadius: 12 * s, style: .continuous))
+                    .frame(height: SalisSize.primaryButtonHeight)
+                    .background(yellow, in: RoundedRectangle(cornerRadius: SalisRadius.button, style: .continuous))
             }
             .buttonStyle(.plain)
             .fadeDown(textProgress(t, delay: 0.45), s: s)
@@ -106,18 +110,18 @@ struct SalisSplashView: View {
             .padding(.top, 768 * s)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 20 * s)
+        .padding(.horizontal, SalisSpacing.screenMargin)
     }
 
-    private func chip(_ label: String, dot: Color, s: CGFloat) -> some View {
+    private func chip(_ label: LocalizedStringResource, dot: Color, s: CGFloat) -> some View {
         HStack(spacing: 8 * s) {
             Circle().fill(dot).frame(width: 8 * s, height: 8 * s)
-            Text(label).font(.system(size: 13 * s)).foregroundStyle(title)
+            Text(label).font(SalisFont.caption).foregroundStyle(title)
         }
-        .padding(.horizontal, 12 * s)
-        .frame(height: 36 * s)
+        .padding(.horizontal, SalisSpacing.sm)
+        .frame(minHeight: 36)
         .background(chipFill, in: Capsule())
-        .overlay(Capsule().stroke(chipLine, lineWidth: 1))
+        .overlay(Capsule().stroke(chipLine, lineWidth: SalisBorder.regular))
     }
 
     /// 0 = مخفي، 1 = ظاهر. يطلع بين 60٪ و 68٪ من الدورة، ويختفي بين 91٪ و 97٪
