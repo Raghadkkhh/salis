@@ -5,3 +5,125 @@
 //  Created by Raghad Alsnaie on 23/12/2026.
 //
 
+import Foundation
+import SwiftUI
+
+// MARK: - CarGameTypes
+
+//  Models: game constants, states and the sentence pool
+
+// Game numbers we tune by testing
+enum CarTuning {
+    static let speed: CGFloat = 240
+    static let perLetter: CGFloat = 40
+    static let bumpGap: CGFloat = 80
+    static let snapFraction: CGFloat = 0.25
+    static let sentencesPerGame = 3
+    static let betweenSentences = 1.8
+}
+
+enum CarState {
+    case idle, calibrating, driving, atBump, sentenceDone, finished
+}
+
+struct OnsetResult {
+    let word: String
+    let connected: Bool
+    let gentle: Bool
+}
+
+struct GameSentence {
+    let id: String            // s01 ... s15 (matches model_<id>.m4a later)
+    let phrases: [String]     // a bump sits between two phrases
+}
+
+extension GameSentence {
+    /// 15 sentences; each game picks 3 at random. Content is pending SLP review.
+    static let pool: [GameSentence] = [
+        GameSentence(id: "s01", phrases: ["عندي اختبار", "بكرة الصبح", "وأبغى أراجع"]),
+        GameSentence(id: "s02", phrases: ["أنا في الطريق", "بعد شوي", "رح أوصل"]),
+        GameSentence(id: "s03", phrases: ["أبغى أغيّر موعدي", "من الأحد", "إلى الثلاثاء"]),
+        GameSentence(id: "s04", phrases: ["أقدر أدفع", "بالبطاقة الحين", "ولا لازم كاش"]),
+        GameSentence(id: "s05", phrases: ["أبغى أفهم", "الطريقة هذي", "خطوة بخطوة"]),
+        GameSentence(id: "s06", phrases: ["عندي اجتماع", "بكرة الصبح", "وأبغى أستعد له"]),
+        GameSentence(id: "s07", phrases: ["أبغى أفتح", "حساب جديد", "في البنك"]),
+        GameSentence(id: "s08", phrases: ["أعتذر منك", "تأخرت عليكم", "بسبب الزحمة"]),
+        GameSentence(id: "s09", phrases: ["ودي أشارك", "برأيي الشخصي", "في الموضوع هذا"]),
+        GameSentence(id: "s10", phrases: ["أبغى أستفسر", "عن الباقة", "وسعرها الشهري"]),
+        GameSentence(id: "s11", phrases: ["طلبي وصلني ناقص", "ممكن تتأكدون", "لو سمحتوا"]),
+        GameSentence(id: "s12", phrases: ["عندي موعد", "في المستشفى", "بكرة العصر"]),
+        GameSentence(id: "s13", phrases: ["وش رأيكم", "نجتمع كلنا", "يوم الخميس"]),
+        GameSentence(id: "s14", phrases: ["الله يعطيك العافية", "على جهودك", "وأشكرك على وقتك"]),
+        GameSentence(id: "s15", phrases: ["لو سمحت", "وين ألقى", "أقرب محطة بنزين"])
+    ]
+}
+
+// Road layout of one sentence: where each word ends and where each bump is
+struct RoadLayout {
+    var words: [String] = []
+    var wordEnds: [CGFloat] = []
+    var wordStarts: [CGFloat] = []
+    var bumps: [CGFloat] = []
+    var bumpAfterWord: [Int] = []
+    var total: CGFloat = 0
+
+    init(phrases: [String]) {
+        var pos: CGFloat = 0
+        for (k, phrase) in phrases.enumerated() {
+            for w in phrase.split(separator: " ").map(String.init) {
+                wordStarts.append(pos)
+                pos += CGFloat(w.count) * CarTuning.perLetter
+                words.append(w)
+                wordEnds.append(pos)
+            }
+            if k < phrases.count - 1 {
+                bumps.append(pos)
+                bumpAfterWord.append(words.count - 1)
+                pos += CarTuning.bumpGap
+            }
+        }
+        total = pos
+    }
+    init() {}
+}
+
+// MARK: - CarGameIntroContent
+
+//  Models: static texts for the intro screen
+
+struct StrategyInfo: Identifiable {
+    let id = UUID()
+    let icon: String            // SF Symbol name
+    let title: LocalizedStringResource
+    let detail: LocalizedStringResource
+}
+
+struct HowToStep: Identifiable {
+    let id = UUID()
+    let number: Int
+    let title: LocalizedStringResource
+    let detail: LocalizedStringResource
+}
+
+enum CarGameIntroContent {
+
+    static let sentencesCount = 3
+
+    static let strategies: [StrategyInfo] = [
+        StrategyInfo(icon: "clock",
+                     title: "خذ وقتك",
+                     detail: "تمشي السيارة إذا قلت الكلمة كاملة."),
+        StrategyInfo(icon: "wind",
+                     title: "قف عند المطب",
+                     detail: "خذ نفس عميق وبصوت مسموع."),
+        StrategyInfo(icon: "waveform.path",
+                     title: "كمّل بلطف",
+                     detail: "ابدأ بعد النفس بصوت هادئ.")
+    ]
+
+    static let steps: [HowToStep] = [
+        HowToStep(number: 1, title: "شاهد", detail: "شرح اللعبة"),
+        HowToStep(number: 2, title: "انطق الجُملة", detail: "بالاستراتيجية"),
+        HowToStep(number: 3, title: "قف عند المطب", detail: "خذ نفس")
+    ]
+}
