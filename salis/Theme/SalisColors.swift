@@ -39,6 +39,9 @@ enum SalisColors {
 
     // MARK: - Surfaces (الأسطح)
     static let cardSurface = Color("CardSurface")
+    /// أسود — لون معتمد لخلفيات الألعاب (العصفور، الطريق، النار):
+    /// داخل اللعبة نفسها، وفي تدرج كروتها بالهوم (glowBottom ← black ← glowBottom) · #000000
+    static let black = Color("GameBlack")
 
     // MARK: - Glow (ألوان التوهج)
     static let glowTop    = Color("GlowTop")
