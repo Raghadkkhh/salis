@@ -25,8 +25,10 @@ struct HomeView: View {
             }
         }
         .sheet(isPresented: $viewModel.isAboutPresented) {
-            PlaceholderScreen(title: Text("عن سلس", comment: "عنوان شيت عن سلس (6-A) — مؤقت"))
-                .presentationDetents([.medium, .large])
+            AboutSheetView()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(SalisRadius.sheet)
         }
         .environment(\.layoutDirection, .rightToLeft)
         .preferredColorScheme(.dark)
@@ -78,7 +80,7 @@ struct HomeView: View {
 
 // MARK: - شاشة مؤقتة
 
-/// تُستخدم لين تجهز الشاشات الحقيقية (مقدمة اللعبة، الملف الشخصي، عن سلس)
+/// تُستخدم لين تجهز الشاشات الحقيقية (مقدمة اللعبة، الملف الشخصي)
 private struct PlaceholderScreen: View {
     let title: Text
 
