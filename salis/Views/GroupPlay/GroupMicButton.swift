@@ -52,9 +52,11 @@ struct GroupMicButton: View {
     }
 
     private func tap() async {
-        // Until the project has the mic permission text (Info tab), just switch the look,
-        // because asking without it makes the app quit.
-        guard Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil else {
+        // In Xcode Previews iOS can't show the permission window, and without the
+        // mic text in Info asking makes the app quit. In both cases just switch the look.
+        let isPreview = ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
+        let hasMicText = Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil
+        guard hasMicText, !isPreview else {
             withAnimation(.easeOut(duration: 0.2)) { isOn.toggle() }
             return
         }
@@ -62,7 +64,10 @@ struct GroupMicButton: View {
         case .granted:
             withAnimation(.easeOut(duration: 0.2)) { isOn.toggle() }
         case .undetermined:
-            isOn = await AVAudioApplication.requestRecordPermission()
+            let granted = await AVAudioApplication.requestRecordPermission()
+            isOn = granted
+            // Said no in the window: tell them how to turn it on later
+            if !granted { showMicAlert = true }
         default:
             showMicAlert = true
         }

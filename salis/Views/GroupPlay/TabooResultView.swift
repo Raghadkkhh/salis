@@ -76,6 +76,17 @@ struct TabooResultView: View {
         }
     }
 
+    /// Arabic counting: جولة، جولتين، ٣ جولات، ١١ جولة
+    private var roundsText: String {
+        let n = result.rounds
+        switch n {
+        case 1: return "جولة"
+        case 2: return "جولتين"
+        case 3...10: return "\(RoomCode.arabicDigits(String(n))) جولات"
+        default: return "\(RoomCode.arabicDigits(String(n))) جولة"
+        }
+    }
+
     // MARK: Header: game + rounds, close
 
     private var header: some View {
@@ -86,7 +97,7 @@ struct TabooResultView: View {
                 Circle()
                     .fill(GroupTheme.textHint)
                     .frame(width: 4, height: 4)
-                Text("\(RoomCode.arabicDigits(String(result.rounds))) جولات")
+                Text(roundsText)
             }
                 .font(GroupTheme.caption)
                 .foregroundStyle(GroupTheme.text)

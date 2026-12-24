@@ -87,7 +87,25 @@ struct TabooFlowView: View {
 }
 
 #Preview("تجربة: ١٥ ثانية لكل دور") {
-    TabooFlowView(turnSeconds: 15)
+    TabooFlowPreviewHost()
         .environment(\.layoutDirection, .rightToLeft)
         .preferredColorScheme(.dark)
+}
+
+/// Preview only: stands in for the home screen, so back / save / ✕ show where they go.
+private struct TabooFlowPreviewHost: View {
+    @State private var isOpen = true
+
+    var body: some View {
+        if isOpen {
+            TabooFlowView(onClose: { isOpen = false }, turnSeconds: 15)
+        } else {
+            VStack(spacing: 16) {
+                Text("هنا الشاشة الرئيسية (حق مها)")
+                Button("افتح اللعبة مرة ثانية") { isOpen = true }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(GroupTheme.background.ignoresSafeArea())
+        }
+    }
 }
