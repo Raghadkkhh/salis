@@ -4,7 +4,7 @@ import SwiftUI
 struct salisApp: App {
     var body: some Scene {
         WindowGroup {
-            CarGameFlow()
+            
         }
     }
 }
