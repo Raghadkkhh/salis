@@ -8,11 +8,6 @@
 import Foundation
 import SwiftUI
 
-// MARK: - CarGameTypes
-
-//  Models: game constants, states and the sentence pool
-
-// Game numbers we tune by testing
 enum CarTuning {
     static let speed: CGFloat = 240
     static let perLetter: CGFloat = 40
@@ -33,32 +28,41 @@ struct OnsetResult {
 }
 
 struct GameSentence {
-    let id: String            // s01 ... s15 (matches model_<id>.m4a later)
-    let phrases: [String]     // a bump sits between two phrases
+    let id: String
+    let phrases: [String]
+}
+
+enum CarGameProfile {
+    static var userName = "نور"
 }
 
 extension GameSentence {
-    /// 15 sentences; each game picks 3 at random. Content is pending SLP review.
-    static let pool: [GameSentence] = [
-        GameSentence(id: "s01", phrases: ["عندي اختبار", "بكرة الصبح", "وأبغى أراجع"]),
-        GameSentence(id: "s02", phrases: ["أنا في الطريق", "بعد شوي", "رح أوصل"]),
-        GameSentence(id: "s03", phrases: ["أبغى أغيّر موعدي", "من الأحد", "إلى الثلاثاء"]),
-        GameSentence(id: "s04", phrases: ["أقدر أدفع", "بالبطاقة الحين", "ولا لازم كاش"]),
-        GameSentence(id: "s05", phrases: ["أبغى أفهم", "الطريقة هذي", "خطوة بخطوة"]),
-        GameSentence(id: "s06", phrases: ["عندي اجتماع", "بكرة الصبح", "وأبغى أستعد له"]),
-        GameSentence(id: "s07", phrases: ["أبغى أفتح", "حساب جديد", "في البنك"]),
-        GameSentence(id: "s08", phrases: ["أعتذر منك", "تأخرت عليكم", "بسبب الزحمة"]),
-        GameSentence(id: "s09", phrases: ["ودي أشارك", "برأيي الشخصي", "في الموضوع هذا"]),
-        GameSentence(id: "s10", phrases: ["أبغى أستفسر", "عن الباقة", "وسعرها الشهري"]),
-        GameSentence(id: "s11", phrases: ["طلبي وصلني ناقص", "ممكن تتأكدون", "لو سمحتوا"]),
-        GameSentence(id: "s12", phrases: ["عندي موعد", "في المستشفى", "بكرة العصر"]),
-        GameSentence(id: "s13", phrases: ["وش رأيكم", "نجتمع كلنا", "يوم الخميس"]),
-        GameSentence(id: "s14", phrases: ["الله يعطيك العافية", "على جهودك", "وأشكرك على وقتك"]),
-        GameSentence(id: "s15", phrases: ["لو سمحت", "وين ألقى", "أقرب محطة بنزين"])
-    ]
+
+    static var pool: [GameSentence] {
+        let name = CarGameProfile.userName
+        return [
+            GameSentence(id: "s01", phrases: ["عندي اختبار", "بكرة الصبح", "وأبغى أراجع"]),
+            GameSentence(id: "s02", phrases: ["أنا في الطريق", "بعد شوي راح", "أوصل إن شاء الله"]),
+            GameSentence(id: "s03", phrases: ["أبغى أغيّر موعدي", "من الأحد", "إلى الثلاثاء"]),
+            GameSentence(id: "s04", phrases: ["أقدر أدفع", "بالبطاقة الحين", "ولا لازم كاش"]),
+            GameSentence(id: "s05", phrases: ["أبغى أفهم", "الطريقة هذي", "خطوة بخطوة"]),
+            GameSentence(id: "s06", phrases: ["عندي اجتماع", "بكرة الصبح", "وأبغى أستعد له"]),
+            GameSentence(id: "s07", phrases: ["أبغى أفتح", "حساب جديد", "في البنك"]),
+            GameSentence(id: "s08", phrases: ["أعتذر منك", "تأخرت عليكم", "بسبب الزحمة"]),
+            GameSentence(id: "s09", phrases: ["ودي أشارك", "برأيي الشخصي", "في الموضوع هذا"]),
+            GameSentence(id: "s10", phrases: ["أبغى أستفسر عن الباقة", "وسعرها الشهري"]),
+            GameSentence(id: "s11", phrases: ["طلبي وصلني ناقص", "ممكن تتأكدون", "لو سمحتوا"]),
+            GameSentence(id: "s12", phrases: ["عندي موعد في", "المستشفى بكرة العصر"]),
+            GameSentence(id: "s13", phrases: ["وش رأيكم نجتمع", "كلنا يوم الخميس"]),
+            GameSentence(id: "s14", phrases: ["الله يعطيك العافية", "على جهودك", "وأشكرك على وقتك"]),
+            GameSentence(id: "s15", phrases: ["لو سمحت وين", "ألقى أقرب", "محطة بنزين"]),
+            GameSentence(id: "s16", phrases: ["أنا اسمي \(name)", "وأنا عندي تأتأة"]),
+            GameSentence(id: "s17", phrases: ["صباح الخير", "كيف الحال", "معك \(name)"]),
+            GameSentence(id: "s18", phrases: ["أعجبني", "هذا المنتج", "بكم سعره"])
+        ]
+    }
 }
 
-// Road layout of one sentence: where each word ends and where each bump is
 struct RoadLayout {
     var words: [String] = []
     var wordEnds: [CGFloat] = []
@@ -69,6 +73,9 @@ struct RoadLayout {
 
     init(phrases: [String]) {
         var pos: CGFloat = 0
+        bumps.append(0)
+        bumpAfterWord.append(-1)
+        pos += CarTuning.bumpGap
         for (k, phrase) in phrases.enumerated() {
             for w in phrase.split(separator: " ").map(String.init) {
                 wordStarts.append(pos)
@@ -87,14 +94,10 @@ struct RoadLayout {
     init() {}
 }
 
-// MARK: - CarGameIntroContent
-
-//  Models: static texts for the intro screen
-
 struct StrategyInfo: Identifiable {
     let id = UUID()
-    let assetName: String       // custom icon in Assets (used if it exists)
-    let icon: String            // SF Symbol fallback
+    let assetName: String
+    let icon: String
     let title: LocalizedStringResource
     let detail: LocalizedStringResource
 }

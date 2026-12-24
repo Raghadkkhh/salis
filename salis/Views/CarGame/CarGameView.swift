@@ -15,6 +15,7 @@ struct CarGameView: View {
     @State private var showExitAlert = false
     #if DEBUG
     @State private var showDebug = false
+    private let showsDebugTools = false
     #endif
 
     var body: some View {
@@ -24,7 +25,7 @@ struct CarGameView: View {
                 bumps: viewModel.bumps,
                 nextBump: viewModel.nextBump,
                 atBump: viewModel.state == .atBump,
-                breath: viewModel.breathProgress
+                breath: (viewModel.liveDB - viewModel.floorDB) / 30
             )
             .ignoresSafeArea()
 
@@ -38,13 +39,15 @@ struct CarGameView: View {
             .padding(.bottom, SalisSpacing.md)
 
             #if DEBUG
-            debugOverlay
+            if showsDebugTools { debugOverlay }
             #endif
 
-            if viewModel.isPaused { pauseOverlay }
+            if viewModel.isPaused {
+                if showExitAlert { exitOverlay } else { pauseOverlay }
+            }
         }
         .task {
-            // Previews have no microphone: run the test mode (debug buttons) instead
+
             if ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1" {
                 #if DEBUG
                 viewModel.debugStart()
@@ -56,21 +59,13 @@ struct CarGameView: View {
         .onDisappear { viewModel.stop() }
         .onChange(of: viewModel.state) { _, newState in
             guard newState == .finished else { return }
-            // Short pause so the player sees the last words turn orange
+
             Task {
                 try? await Task.sleep(for: .seconds(1.2))
                 onFinished()
             }
         }
-        .alert("تبي تخرج؟", isPresented: $showExitAlert) {
-            Button(SalisButtonLabel.continuePlaying, role: .cancel) { viewModel.setPaused(false) }
-            Button("اخرج", role: .destructive) { viewModel.stop(); onExit() }
-        } message: {
-            Text("تقدّمك في هذي اللعبة ما بينحفظ.")
-        }
     }
-
-    // MARK: - Top bar (exit, pause, progress, points)
 
     private var topBar: some View {
         HStack(spacing: SalisSpacing.sm) {
@@ -84,7 +79,7 @@ struct CarGameView: View {
             ProgressTrack(progress: viewModel.progress)
                 .frame(height: 16)
             HStack(spacing: SalisSpacing.xxs) {
-                Text("\(viewModel.points)")
+                Text("\(viewModel.points)/\(viewModel.sentenceCount)")
                     .font(SalisFont.secondary.weight(.semibold))
                     .monospacedDigit()
                 Image(systemName: "star.fill")
@@ -95,7 +90,7 @@ struct CarGameView: View {
             .background(Color("Indigo500").opacity(0.45), in: Capsule())
             .overlay(Capsule().stroke(Color("Indigo500"), lineWidth: SalisBorder.regular))
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("النقاط \(viewModel.points)")
+            .accessibilityLabel("\(viewModel.points) من \(viewModel.sentenceCount) نجوم")
         }
     }
 
@@ -110,8 +105,6 @@ struct CarGameView: View {
         .frame(minWidth: SalisSize.minTouchTarget, minHeight: SalisSize.minTouchTarget)
         .accessibilityLabel(label)
     }
-
-    // MARK: - Sentence (words turn orange when the car reaches them)
 
     private var sentenceCard: some View {
         VStack(alignment: .leading, spacing: SalisSpacing.xs) {
@@ -142,37 +135,42 @@ struct CarGameView: View {
         let driving = viewModel.state == .driving
         let upcoming = Color("Indigo50").opacity(0.4)
 
+        func marker(_ b: Int) -> AttributedString {
+            var mark = AttributedString(" 🌬 ")
+            mark.font = .system(.callout, weight: .bold)
+            if b < viewModel.nextBump {
+                mark.foregroundColor = Color("Coral500")
+            } else if b == viewModel.nextBump && viewModel.state == .atBump {
+                mark.foregroundColor = Color("Coral500")
+                mark.underlineStyle = .single
+            } else {
+                mark.foregroundColor = upcoming
+            }
+            return mark
+        }
+
+        if let b = viewModel.bumpAfterWord.firstIndex(of: -1) {
+            result += marker(b)
+        }
+
         for (i, word) in viewModel.words.enumerated() {
             var part = AttributedString(word + " ")
             if i < reached {
-                part.foregroundColor = Color("Coral500")        // reached
+                part.foregroundColor = Color("Coral500")
             } else if i == reached && driving {
-                part.foregroundColor = Color("Indigo50")        // current word
+                part.foregroundColor = Color("Indigo50")
                 part.underlineStyle = .single
             } else {
                 part.foregroundColor = upcoming
             }
             result += part
 
-            // Bump marker after the word that precedes a bump
             if let b = viewModel.bumpAfterWord.firstIndex(of: i) {
-                var mark = AttributedString(" 🌬 خذ نفس  ")
-                mark.font = .system(.callout, weight: .bold)
-                if b < viewModel.nextBump {
-                    mark.foregroundColor = Color("Coral500")
-                } else if b == viewModel.nextBump && viewModel.state == .atBump {
-                    mark.foregroundColor = Color("Coral500")
-                    mark.underlineStyle = .single
-                } else {
-                    mark.foregroundColor = upcoming
-                }
-                result += mark
+                result += marker(b)
             }
         }
         return result
     }
-
-    // MARK: - Status card (what to do now + breath gauge)
 
     private var statusCard: some View {
         HStack(spacing: SalisSpacing.md) {
@@ -216,7 +214,52 @@ struct CarGameView: View {
         }
     }
 
-    // MARK: - Pause overlay
+    private var exitOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.6).ignoresSafeArea()
+            VStack(spacing: SalisSpacing.md) {
+                VStack(spacing: SalisSpacing.xs) {
+                    Text("تبي تطلع؟")
+                        .font(SalisFont.title)
+                        .foregroundStyle(Color("Indigo50"))
+                    Text("تقدّمك في هذي اللعبة ما بينحفظ.")
+                        .font(SalisFont.caption)
+                        .foregroundStyle(Color("Indigo200"))
+                }
+                .padding(.bottom, SalisSpacing.xs)
+
+                Button {
+                    showExitAlert = false
+                    viewModel.setPaused(false)
+                } label: {
+                    Text("بكمل اللعبة")
+                        .font(SalisFont.button)
+                        .foregroundStyle(Color("Navy800"))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: SalisSize.primaryButtonHeight)
+                        .background(Color("Yellow500"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
+                }
+
+                Button {
+                    showExitAlert = false
+                    viewModel.stop()
+                    onExit()
+                } label: {
+                    Text("بطلع")
+                        .font(SalisFont.button)
+                        .foregroundStyle(Color("Indigo50"))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: SalisSize.primaryButtonHeight)
+                        .background(Color("Indigo500"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: SalisRadius.button)
+                                .stroke(Color("Indigo300"), lineWidth: SalisBorder.regular)
+                        )
+                }
+            }
+            .padding(.horizontal, SalisSpacing.xxl)
+        }
+    }
 
     private var pauseOverlay: some View {
         ZStack {
@@ -225,19 +268,32 @@ struct CarGameView: View {
                 Text("اللعبة متوقفة")
                     .font(SalisFont.title)
                     .foregroundStyle(Color("Indigo50"))
+                    .padding(.bottom, SalisSpacing.xs)
                 Button { viewModel.setPaused(false) } label: {
-                    Text(SalisButtonLabel.continuePlaying)
+                    Text("بكمل اللعبة")
                         .font(SalisFont.button)
                         .foregroundStyle(Color("Navy800"))
-                        .padding(.horizontal, SalisSpacing.xxl)
+                        .frame(maxWidth: .infinity)
                         .frame(height: SalisSize.primaryButtonHeight)
                         .background(Color("Yellow500"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
                 }
+                Button {
+                    Task { await viewModel.restart() }
+                } label: {
+                    Text("بعيد اللعبة")
+                        .font(SalisFont.button)
+                        .foregroundStyle(Color("Indigo50"))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: SalisSize.primaryButtonHeight)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: SalisRadius.button)
+                                .stroke(Color("Indigo300"), lineWidth: SalisBorder.regular)
+                        )
+                }
             }
+            .padding(.horizontal, SalisSpacing.xxl)
         }
     }
-
-    // MARK: - Debug (debug builds only): small bug button opens the tuning panel
 
     #if DEBUG
     private var debugOverlay: some View {
@@ -257,7 +313,21 @@ struct CarGameView: View {
 
     private var debugPanel: some View {
         let vm = viewModel
+        let lo = -80.0, hi = 0.0
+        func frac(_ db: Double) -> Double { min(max((db - lo) / (hi - lo), 0), 1) }
+        let barColor: Color = vm.classText == "نفَس" ? .cyan : (vm.classText == "صوت" ? .green : .gray)
         return VStack(alignment: .leading, spacing: 4) {
+
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.gray.opacity(0.25))
+                    Capsule().fill(barColor).frame(width: g.size.width * frac(vm.liveDB))
+                    Rectangle().fill(Color.yellow).frame(width: 2).offset(x: g.size.width * frac(vm.floorDB))
+                    Rectangle().fill(Color.red).frame(width: 2).offset(x: g.size.width * frac(vm.voiceDB))
+                }
+            }
+            .frame(height: 12)
+            .environment(\.layoutDirection, .leftToRight)
             Text("\(vm.classText) · مستوى \(Int(vm.liveDB)) · دورية \(String(format: "%.2f", vm.periodicity)) · ضوضاء \(Int(vm.floorDB)) · هواء +\(Int(vm.hiMargin))")
                 .font(.caption2.monospacedDigit())
             if vm.recognitionOn {
@@ -279,12 +349,11 @@ struct CarGameView: View {
         }
         .foregroundStyle(Color("Indigo50"))
         .padding(SalisSpacing.xs)
+        .frame(maxWidth: 300)
         .background(Color.black.opacity(0.75), in: RoundedRectangle(cornerRadius: SalisRadius.badge))
     }
     #endif
 }
-
-// MARK: - Small components
 
 private struct ProgressTrack: View {
     let progress: Double
@@ -308,7 +377,6 @@ private struct ProgressTrack: View {
     }
 }
 
-// Ring: fills while the player breathes at a bump; otherwise shows a mic
 private struct StatusGauge: View {
     let progress: Double
     let isBreath: Bool
@@ -330,8 +398,6 @@ private struct StatusGauge: View {
     }
 }
 
-// MARK: - The moving road (simple perspective)
-
 private struct PlayRoadView: View {
     let travelled: CGFloat
     let bumps: [CGFloat]
@@ -339,10 +405,9 @@ private struct PlayRoadView: View {
     let atBump: Bool
     let breath: Double
 
-    private let focal: CGFloat = 260          // bigger = flatter perspective
-    private let noseOffset: CGFloat = 90      // a stopped bump sits this far ahead of the car
+    private let focal: CGFloat = 260
+    private let noseOffset: CGFloat = 50
 
-    // Scale of something d units ahead of the car (1 at the car, 0 at the horizon)
     private func scale(_ d: CGFloat) -> CGFloat { 1 / (1 + max(d, -focal * 0.6) / focal) }
 
     private func screenY(_ s: CGFloat, _ horizon: CGFloat, _ carY: CGFloat) -> CGFloat {
@@ -363,7 +428,6 @@ private struct PlayRoadView: View {
             ZStack {
                 Color("GameBlack")
 
-                // Sun with a soft halo, partly behind the hills
                 Circle()
                     .fill(Color.white.opacity(0.06))
                     .frame(width: w * 0.34, height: w * 0.34)
@@ -373,12 +437,10 @@ private struct PlayRoadView: View {
                     .frame(width: w * 0.24, height: w * 0.24)
                     .position(x: w * 0.70, y: horizon - w * 0.01)
 
-                // Three stacked waves: light, dark, then black like the road
                 wave(color: Color("Indigo500"), top: wavesTop, w: w, h: h)
                 wave(color: Color("GlowTop"), top: wavesTop + h * 0.03, w: w, h: h)
                 wave(color: Color("GameBlack"), top: wavesTop + h * 0.065, w: w, h: h)
 
-                // Road edges
                 Path { p in
                     p.move(to: CGPoint(x: cx, y: horizon))
                     p.addLine(to: CGPoint(x: cx + roadHalfAtCar * bottomScale, y: h))
@@ -387,7 +449,6 @@ private struct PlayRoadView: View {
                 }
                 .stroke(Color("Yellow500").opacity(0.85), lineWidth: 2)
 
-                // Center dashes
                 ForEach(0..<70, id: \.self) { k in
                     let d = CGFloat(k) * 70 - travelled
                     let s = scale(d)
@@ -398,7 +459,6 @@ private struct PlayRoadView: View {
                         .opacity(d > -focal * 0.5 && d < 1400 ? 1 : 0)
                 }
 
-                // Bumps
                 ForEach(Array(bumps.enumerated()), id: \.offset) { i, pos in
                     let d = pos - travelled + noseOffset
                     let s = scale(d)
@@ -414,11 +474,10 @@ private struct PlayRoadView: View {
                     .position(x: cx, y: carY)
             }
         }
-        .environment(\.layoutDirection, .leftToRight)   // fixed left/right positions
+        .environment(\.layoutDirection, .leftToRight)
         .accessibilityHidden(true)
     }
 
-    // A wide valley: high at both screen edges, lowest at the road
     private func wave(color: Color, top: CGFloat, w: CGFloat, h: CGFloat) -> some View {
         ValleyShape(depth: h * 0.035)
             .fill(color)
@@ -450,7 +509,7 @@ private struct BumpBand: View {
 
     var body: some View {
         ZStack {
-            // Wide yellow blocks separated by thin purple ones, like the design
+
             HStack(spacing: 0) {
                 ForEach(0..<19, id: \.self) { i in
                     Rectangle()
@@ -461,11 +520,17 @@ private struct BumpBand: View {
             .frame(height: max(height, 1))
 
             if active {
-                Circle()
-                    .stroke(Color("Indigo50").opacity(0.85), lineWidth: 3)
-                    .frame(width: 30 + 50 * breath, height: 30 + 50 * breath)
-                    .offset(y: -50)
+                Text("خذ نفس")
+                    .font(SalisFont.caption.weight(.bold))
+                    .foregroundStyle(Color("Navy800"))
+                    .padding(.horizontal, SalisSpacing.sm)
+                    .padding(.vertical, SalisSpacing.xs)
+                    .background(Color("Yellow500"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
+                    .fixedSize()
+                    .offset(y: -(max(height, 1) / 2) - 28)
+                    .transition(.opacity)
             }
+
         }
     }
 }

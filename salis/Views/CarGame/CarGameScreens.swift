@@ -8,15 +8,16 @@
 import AVKit
 import SwiftUI
 
-// MARK: - CarGameFlow
-
 enum CarRoute: Hashable {
+    case intro
     case tutorial(startsGame: Bool)
     case game, result, feedback
 }
 
 struct CarGameFlow: View {
-    // One view model for the whole flow, so the game and result screens share data
+
+    static let showsPicker = false
+
     @State private var viewModel = CarGameViewModel()
     @State private var path: [CarRoute] = []
 
@@ -24,26 +25,56 @@ struct CarGameFlow: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            CarGameIntroView(
-                // "Start" always shows the tutorial first; "شرح اللعبة" only opens it for reading
-                onStart: { path.append(.tutorial(startsGame: true)) },
-                onShowTutorial: { path.append(.tutorial(startsGame: false)) },
-                onBack: onClose
-            )
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: CarRoute.self) { route in
-                destination(for: route)
-                    .toolbar(.hidden, for: .navigationBar)
-                    .navigationBarBackButtonHidden(true)
-            }
+            root
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: CarRoute.self) { route in
+                    destination(for: route)
+                        .toolbar(.hidden, for: .navigationBar)
+                        .navigationBarBackButtonHidden(true)
+                }
         }
         .environment(\.layoutDirection, .rightToLeft)
-        .environment(\.locale, Locale(identifier: "ar_SA"))   // Arabic digits like the design
+        .environment(\.locale, Locale(identifier: "ar_SA"))
+    }
+
+    @ViewBuilder
+    private var root: some View {
+        if Self.showsPicker {
+            CarGamePickerView(
+                onPlayNormal: {
+                    viewModel.selectedSentenceID = nil
+                    path = [.game]
+                },
+                onPlaySentence: { id in
+                    viewModel.selectedSentenceID = id
+                    path = [.game]
+                },
+                onOpenIntro: {
+                    viewModel.selectedSentenceID = nil
+                    path = [.intro]
+                }
+            )
+        } else {
+            introView(onBack: onClose)
+        }
+    }
+
+    private func introView(onBack: (() -> Void)?) -> some View {
+        CarGameIntroView(
+            onStart: {
+                viewModel.selectedSentenceID = nil
+                path.append(.tutorial(startsGame: true))
+            },
+            onShowTutorial: { path.append(.tutorial(startsGame: false)) },
+            onBack: onBack
+        )
     }
 
     @ViewBuilder
     private func destination(for route: CarRoute) -> some View {
         switch route {
+        case .intro:
+            introView(onBack: { path = [] })
         case .tutorial(let startsGame):
             CarTutorialView(
                 showsStartButton: startsGame,
@@ -53,14 +84,16 @@ struct CarGameFlow: View {
         case .game:
             CarGameView(
                 viewModel: viewModel,
-                onFinished: { path.append(.result) },
+                onFinished: {
+                    if viewModel.isSingleSentence { path = [] } else { path.append(.result) }
+                },
                 onExit: { path = [] }
             )
         case .result:
             CarResultView(
                 viewModel: viewModel,
                 onFeedback: { path.append(.feedback) },
-                onPlayAgain: { path = [.game] },     // replay skips the tutorial
+                onPlayAgain: { path = [.game] },
                 onClose: { path = [] }
             )
         case .feedback:
@@ -69,22 +102,83 @@ struct CarGameFlow: View {
     }
 }
 
+struct CarGamePickerView: View {
+
+    var onPlayNormal: () -> Void
+    var onPlaySentence: (String) -> Void
+    var onOpenIntro: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color("GameBlack").ignoresSafeArea()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: SalisSpacing.md) {
+                    Text("اختر جملة")
+                        .font(SalisFont.title)
+                        .foregroundStyle(Color("Indigo50"))
+
+                    Button(action: onPlayNormal) {
+                        Text("لعبة عادية (٣ جمل)")
+                            .font(SalisFont.button)
+                            .foregroundStyle(Color("Navy800"))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: SalisSize.primaryButtonHeight)
+                            .background(Color("Yellow500"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
+                    }
+
+                    Button(action: onOpenIntro) {
+                        Text("شاشة البداية")
+                            .font(SalisFont.button)
+                            .foregroundStyle(Color("Indigo50"))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: SalisSize.primaryButtonHeight)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: SalisRadius.button)
+                                    .stroke(Color("Indigo300"), lineWidth: SalisBorder.regular)
+                            )
+                    }
+
+                    VStack(spacing: SalisSpacing.sm) {
+                        ForEach(Array(GameSentence.pool.enumerated()), id: \.element.id) { index, item in
+                            Button { onPlaySentence(item.id) } label: {
+                                HStack(spacing: SalisSpacing.sm) {
+                                    Text("\(index + 1)")
+                                        .font(SalisFont.secondary.weight(.semibold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(Color("Navy800"))
+                                        .frame(width: SalisSize.iconButton, height: SalisSize.iconButton)
+                                        .background(Color("Yellow500"), in: Circle())
+                                    Text(item.phrases.joined(separator: "  |  "))
+                                        .font(SalisFont.secondary)
+                                        .foregroundStyle(Color("Indigo50"))
+                                        .multilineTextAlignment(.leading)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .padding(SalisSpacing.sm)
+                                .background(Color("GlowBottom"), in: RoundedRectangle(cornerRadius: SalisRadius.card))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: SalisRadius.card)
+                                        .stroke(Color("Indigo500"), lineWidth: SalisBorder.regular)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.horizontal, SalisSpacing.screenMargin)
+                .padding(.vertical, SalisSpacing.lg)
+            }
+        }
+    }
+}
+
 #Preview {
     CarGameFlow()
 }
 
-// MARK: - CarGameIntroView
-
-//
-//  CarGameIntroView.swift
-//  salis
-//
-//  Views: screen 1 - game intro
-//
-
 struct CarGameIntroView: View {
 
-    // Buttons only report events; the flow decides where to go
     var onStart: () -> Void = {}
     var onShowTutorial: () -> Void = {}
     var onBack: (() -> Void)? = nil
@@ -96,37 +190,37 @@ struct CarGameIntroView: View {
             VStack(spacing: 0) {
                 RoadSceneView()
                     .frame(height: 300)
-                    .overlay(alignment: .topLeading) { backButton }
                 Spacer()
             }
             .ignoresSafeArea(edges: .top)
 
             sheet
+                .ignoresSafeArea(edges: .bottom)
         }
+        .overlay(alignment: .topLeading) { backButton }
         .environment(\.layoutDirection, .rightToLeft)
     }
 
     private var backButton: some View {
-        // Connect onBack to the home screen later; until then it does nothing
+
         Button { onBack?() } label: {
-            Image(systemName: "chevron.right")   // points right = back in RTL
+            Image(systemName: "chevron.right")
                 .font(.system(size: SalisIcon.regular, weight: .semibold))
                 .foregroundStyle(Color("Indigo50"))
                 .frame(width: SalisSize.iconButton, height: SalisSize.iconButton)
                 .background(Color.white.opacity(0.15), in: Circle())
         }
         .frame(minWidth: SalisSize.minTouchTarget, minHeight: SalisSize.minTouchTarget)
-        .padding(.top, 58)
+        .padding(.top, SalisSpacing.xs)
         .padding(.horizontal, SalisSpacing.screenMargin)
         .accessibilityLabel("رجوع")
     }
 
-    // Spacing below is measured from the design (points)
     private var sheet: some View {
         VStack(alignment: .leading, spacing: 0) {
 
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: SalisSpacing.xxs) {
                     Text("طريق الجُمل")
                         .font(.system(.title, weight: .bold))
                         .foregroundStyle(Color("Indigo50"))
@@ -143,9 +237,9 @@ struct CarGameIntroView: View {
             }
             .frame(minHeight: 152)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 18)
+            .padding(.top, SalisSpacing.lg)
 
-            VStack(alignment: .leading, spacing: 19) {
+            VStack(alignment: .leading, spacing: SalisSpacing.md) {
                 Text("كيف تلعب؟")
                     .font(.system(.callout, weight: .semibold))
                     .foregroundStyle(Color("Indigo50"))
@@ -153,7 +247,7 @@ struct CarGameIntroView: View {
                     ForEach(CarGameIntroContent.steps) { StepView(step: $0) }
                 }
             }
-            .padding(.top, 26)
+            .padding(.top, SalisSpacing.xl)
 
             Spacer(minLength: SalisSpacing.md)
 
@@ -168,8 +262,8 @@ struct CarGameIntroView: View {
             }
         }
         .padding(.horizontal, SalisSpacing.screenMargin)
-        .padding(.top, 20)
-        .padding(.bottom, 28)
+        .padding(.top, SalisSpacing.xl)
+        .padding(.bottom, SalisSpacing.xxl)
         .frame(maxWidth: .infinity)
         .frame(maxHeight: 590)
         .background(
@@ -221,7 +315,6 @@ private struct StrategyCard: View {
     }
 }
 
-// Uses the custom icon from Assets if it exists, otherwise the SF Symbol
 private struct StrategyIcon: View {
     let info: StrategyInfo
 
@@ -256,12 +349,12 @@ private struct StepView: View {
                 .font(.system(.subheadline, weight: .semibold))
                 .foregroundStyle(Color("Indigo50"))
                 .multilineTextAlignment(.center)
-                .padding(.top, 14)
+                .padding(.top, SalisSpacing.sm)
             Text(step.detail)
                 .font(.system(.caption))
                 .foregroundStyle(Color("Indigo200"))
                 .multilineTextAlignment(.center)
-                .padding(.top, 2)
+                .padding(.top, SalisSpacing.xxs)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -272,15 +365,6 @@ private struct StepView: View {
 #Preview {
     CarGameIntroView()
 }
-
-// MARK: - RoadSceneView
-
-//
-//  RoadSceneView.swift
-//  salis
-//
-//  Views: static road scene (sky, sun, hills, road, car) used on the intro screen.
-//
 
 struct RoadSceneView: View {
     var showsCar = true
@@ -320,7 +404,7 @@ struct RoadSceneView: View {
                 }
             }
         }
-        .environment(\.layoutDirection, .leftToRight)   // scene is drawn with fixed left/right positions
+        .environment(\.layoutDirection, .leftToRight)
         .accessibilityHidden(true)
     }
 }
@@ -350,7 +434,6 @@ private struct RoadShape: Shape {
     }
 }
 
-// Simple car: body, window, lights
 struct CarShape: View {
     var body: some View {
         GeometryReader { geo in
@@ -380,14 +463,11 @@ struct CarShape: View {
     RoadSceneView().frame(height: 280).environment(\.layoutDirection, .rightToLeft)
 }
 
-// MARK: - CarTutorialView
-
 struct CarTutorialView: View {
     var showsStartButton = false
     var onStart: () -> Void = {}
     var onClose: () -> Void = {}
 
-    // Plays tutorial.mp4 from the app bundle once we add it; placeholder until then
     @State private var player: AVPlayer? = {
         Bundle.main.url(forResource: "tutorial", withExtension: "mp4").map { AVPlayer(url: $0) }
     }()
@@ -465,7 +545,6 @@ struct CarTutorialView: View {
         .clipShape(RoundedRectangle(cornerRadius: SalisRadius.button))
     }
 
-    // Looks like the design's video frame until the real video exists
     private var placeholder: some View {
         ZStack {
             RoadSceneView(showsCar: false)
@@ -473,7 +552,7 @@ struct CarTutorialView: View {
                 Spacer()
                 CarShape().frame(width: 120, height: 104)
             }
-            .padding(.bottom, 36)
+            .padding(.bottom, SalisSpacing.xxxl)
             ZStack {
                 Circle().fill(Color.black.opacity(0.35)).frame(width: 84, height: 84)
                 Circle().fill(Color("Yellow500")).frame(width: 58, height: 58)
@@ -481,14 +560,14 @@ struct CarTutorialView: View {
             }
         }
         .overlay(alignment: .topLeading) {
-            HStack(spacing: 6) {
+            HStack(spacing: SalisSpacing.xs) {
                 Circle().fill(Color("Coral500")).frame(width: 8, height: 8)
                 Text("الفيديو المسجّل").font(.system(.caption2))
             }
             .foregroundStyle(Color("Indigo50"))
-            .padding(.horizontal, 12).padding(.vertical, 6)
+            .padding(.horizontal, SalisSpacing.sm).padding(.vertical, SalisSpacing.xs)
             .background(Color("GameBlack").opacity(0.7), in: Capsule())
-            .padding(12)
+            .padding(SalisSpacing.sm)
         }
     }
 
@@ -521,8 +600,6 @@ struct CarTutorialView: View {
     CarTutorialView(showsStartButton: true).environment(\.layoutDirection, .rightToLeft)
 }
 
-// MARK: - CarResultView
-
 struct CarResultView: View {
     let viewModel: CarGameViewModel
     var onFeedback: () -> Void = {}
@@ -533,7 +610,7 @@ struct CarResultView: View {
         ZStack {
             Color("GameBlack").ignoresSafeArea()
 
-            VStack(spacing: SalisSpacing.lg) {
+            VStack(spacing: SalisSpacing.xl) {
                 header
                 Spacer(minLength: 0)
                 starBadge
@@ -571,7 +648,6 @@ struct CarResultView: View {
         }
     }
 
-    // Big star with a halo, two small stars and a few dots around it
     private var starBadge: some View {
         ZStack {
             Circle().fill(Color("GlowBottom")).frame(width: 172, height: 172)
@@ -594,10 +670,10 @@ struct CarResultView: View {
 
     private var statsCard: some View {
         HStack {
-            stat(value: "\(viewModel.points)", label: "نقطة ممارسة",
+            stat(value: "\(viewModel.points)/\(viewModel.sentenceCount)", label: "نجوم",
                  icon: "star.fill", tint: Color("Indigo50"), iconColor: Color("Yellow500"))
             Divider().overlay(Color("Indigo500"))
-            stat(value: "\(viewModel.sentenceCount)/\(viewModel.sentenceCount)", label: "جُمل مكتملة",
+            stat(value: "\(viewModel.results.count)/\(viewModel.totalBumps)", label: "مطبّات عدّيتها",
                  icon: "checkmark", tint: Color("Coral500"), iconColor: Color("Coral500"))
         }
         .padding(SalisSpacing.cardPadding)
@@ -659,16 +735,12 @@ struct CarResultView: View {
         .environment(\.layoutDirection, .rightToLeft)
 }
 
-// MARK: - CarFeedbackView
-// TODO: save the answers (SwiftData) and enable the recording comparison card.
-
 struct CarFeedbackView: View {
     var onDone: () -> Void = {}
 
     @State private var appliedStrategy: Bool? = nil
     @State private var feeling: Feeling? = nil
 
-    // Order matches the design (right to left): easy, fine, hard
     enum Feeling: CaseIterable {
         case easy, fine, hard
 
@@ -685,7 +757,7 @@ struct CarFeedbackView: View {
         ZStack {
             Color("GameBlack").ignoresSafeArea()
 
-            VStack(alignment: .leading, spacing: SalisSpacing.md) {
+            VStack(alignment: .leading, spacing: SalisSpacing.lg) {
                 topArea
                     .padding(.horizontal, SalisSpacing.screenMargin)
                 sheet
@@ -694,7 +766,7 @@ struct CarFeedbackView: View {
     }
 
     private var topArea: some View {
-        VStack(alignment: .leading, spacing: SalisSpacing.sm) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("طريق الجُمل")
                     .font(SalisFont.secondary)
@@ -715,9 +787,11 @@ struct CarFeedbackView: View {
             Text("كيف كانت التجربة؟")
                 .font(SalisFont.title)
                 .foregroundStyle(Color("Indigo50"))
+                .padding(.top, SalisSpacing.md)
             Text("ركّز على تطبيق الاستراتيجية، لا طلاقة الكلام.")
                 .font(SalisFont.caption)
                 .foregroundStyle(Color("Indigo200"))
+                .padding(.top, SalisSpacing.xs)
         }
     }
 
@@ -751,9 +825,6 @@ struct CarFeedbackView: View {
         )
     }
 
-    // MARK: Cards
-
-    // The play buttons are disabled until the model recordings and the player recording exist
     private var compareCard: some View {
         card(title: "قارن تسجيلك بالنموذج", subtitle: nil) {
             VStack(spacing: SalisSpacing.xs) {
@@ -788,13 +859,15 @@ struct CarFeedbackView: View {
     private func card<Content: View>(title: LocalizedStringKey, subtitle: LocalizedStringKey?,
                                      @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: SalisSpacing.sm) {
-            Text(title)
-                .font(SalisFont.secondary.weight(.semibold))
-                .foregroundStyle(Color("Indigo50"))
-            if let subtitle {
-                Text(subtitle)
-                    .font(SalisFont.caption)
-                    .foregroundStyle(Color("Indigo200"))
+            VStack(alignment: .leading, spacing: SalisSpacing.xxs) {
+                Text(title)
+                    .font(SalisFont.secondary.weight(.semibold))
+                    .foregroundStyle(Color("Indigo50"))
+                if let subtitle {
+                    Text(subtitle)
+                        .font(SalisFont.caption)
+                        .foregroundStyle(Color("Indigo200"))
+                }
             }
             content()
         }
@@ -847,7 +920,6 @@ struct CarFeedbackView: View {
     }
 }
 
-// Decorative waveform (the first `playedCount` bars use the played color)
 private struct WaveformView: View {
     let playedCount: Int
     let playedColor: Color
