@@ -34,9 +34,17 @@ final class HomeViewModel {
     /// شيت «عن سلس» (6-A)
     var isAboutPresented = false
 
-    init(games: [Game] = Game.all, week: [DayProgress] = DayProgress.sampleWeek) {
+    init(games: [Game] = Game.all, week: [DayProgress] = DayProgress.currentWeek()) {
         self.games = games
         self.week = week
+    }
+
+    // MARK: - السلسلة
+
+    /// يقرا التقدم الأسبوعي من جديد — بعد ما يرجع من لعبة، أو لما يتغير اليوم والتطبيق مفتوح.
+    /// (التسجيل نفسه تسويه اللعبة: DailyActivity.recordPractice())
+    func refreshWeek() {
+        week = DayProgress.currentWeek()
     }
 
     // MARK: - قراءة

@@ -23,12 +23,14 @@ struct ProfileView: View {
         ZStack {
             ProfileBackground()
 
-            ScrollView {
-                content
-            }
-            .scrollIndicators(.hidden)
-            .safeAreaInset(edge: .top, spacing: 0) {
+            // الشريط فوق والسكرول تحته (مو فوق بعض): كذا المحتوى يختفي عند عنوان البوكس اللاصق
+            // وما يطلع فوقه تحت كلمة «حسابي»
+            VStack(spacing: 0) {
                 ProfileTopBar { dismiss() }
+                ScrollView {
+                    content
+                }
+                .scrollIndicators(.hidden)
             }
             // لما تنفتح نافذة الأفاتار: الصفحة وراها تتغبّش وما تنضغط
             .blur(radius: viewModel.isAvatarPickerPresented ? 10 : 0)

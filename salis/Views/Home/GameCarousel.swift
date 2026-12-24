@@ -3,7 +3,7 @@
 //  salis
 //
 //  كاروسيل الألعاب + نقاط الصفحات.
-//  - السحب (أكثر من 40 نقطة) ينقل للعبة التالية/السابقة.
+//  - سكرول أفقي حق iOS: الكروت تمشي مع الإصبع وتوقف على أقرب كرت.
 //  - الضغط على كرت جانبي ينقله للنص، والضغط على اللي في النص يفتح اللعبة.
 //  - RTL: أول لعبة على اليمين، والتالية على يسارها.
 //  - Reduce Motion: التغيير يصير على طول بدون حركة.
@@ -16,17 +16,14 @@ struct GameCarousel: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// كم تحرك الإصبع وهو يسحب (يتصفر لما يخلص السحب)
-    @State private var dragOffset: CGFloat = 0
+    /// الكرت اللي واقف في النص حالياً (يتحدث والإصبع يسحب)
+    @State private var scrolledIndex: Int?
 
     /// المسافة بين الكروت في التصميم = 16
     private let cardGap = SalisSpacing.md
-    /// أقل سحب عشان ننتقل لكرت ثاني
-    private let swipeThreshold: CGFloat = 40
     /// ارتفاع منطقة الكاروسيل في التصميم
     private let carouselHeight: CGFloat = 288
 
-    private var step: CGFloat { GameCardView.size.width + cardGap }
     private var animation: Animation? { reduceMotion ? nil : .spring(duration: 0.4) }
 
     var body: some View {
@@ -36,28 +33,44 @@ struct GameCarousel: View {
         }
     }
 
-    // MARK: - الكروت
+    // MARK: - الكروت (سكرول أفقي حق iOS: يمشي مع الإصبع ويوقف على كرت)
 
     private var cards: some View {
-        ZStack {
-            ForEach(Array(viewModel.games.enumerated()), id: \.element.id) { index, game in
-                card(game, at: index)
+        GeometryReader { geo in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: cardGap) {
+                    ForEach(Array(viewModel.games.enumerated()), id: \.element.id) { index, game in
+                        card(game, at: index)
+                            .id(index)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            // هامش يخلي أول وآخر كرت يقدرون يوقفون في النص
+            .contentMargins(.horizontal, (geo.size.width - GameCardView.size.width) / 2, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $scrolledIndex, anchor: .center)
+            .scrollIndicators(.hidden)
+            // الكروت الجانبية تبان برّا حدود السكرول
+            .scrollClipDisabled()
+        }
+        .frame(height: carouselHeight)
+        .onAppear { scrolledIndex = viewModel.selectedIndex }
+        // الإصبع وقّف على كرت → نبلّغ الـ ViewModel
+        .onChange(of: scrolledIndex) { _, newValue in
+            if let newValue, newValue != viewModel.selectedIndex {
+                viewModel.select(newValue)
             }
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: carouselHeight)
-        // الإزاحات (يمين/يسار) نحسبها بنفسنا، فنثبت الاتجاه هنا عشان ما تنقلب
-        .environment(\.layoutDirection, .leftToRight)
-        .contentShape(Rectangle())
-        .simultaneousGesture(swipe)
-        .animation(animation, value: viewModel.selectedIndex)
+        // الـ ViewModel غيّر الاختيار (مثلاً ضغط على كرت جانبي) → نحرك السكرول
+        .onChange(of: viewModel.selectedIndex) { _, newValue in
+            guard scrolledIndex != newValue else { return }
+            withAnimation(animation) { scrolledIndex = newValue }
+        }
     }
 
     private func card(_ game: Game, at index: Int) -> some View {
         let isCenter = viewModel.isSelected(index)
-        // كل ما زاد الرقم راح الكرت يسار (RTL)
-        let distance = CGFloat(index - viewModel.selectedIndex)
-        let x = -distance * step + dragOffset
 
         return Button {
             withAnimation(animation) {
@@ -65,42 +78,20 @@ struct GameCarousel: View {
             }
         } label: {
             GameCardView(game: game)
-                // داخل الكرت نرجع RTL عشان الـ Tag يطلع يمين
-                .environment(\.layoutDirection, .rightToLeft)
         }
         .buttonStyle(.plain)
-        .scaleEffect(isCenter ? 1 : 0.86)
-        .opacity(isCenter ? 1 : 0.55)
-        .offset(x: x)
-        .zIndex(isCenter ? 1 : 0)
+        // الكرت يكبر ويوضح وهو يقرب من النص، ويصغر ويبهت وهو يبعد — مع الإصبع
+        .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+            content
+                .scaleEffect(phase.isIdentity ? 1 : 0.86)
+                .opacity(phase.isIdentity ? 1 : 0.55)
+        }
         // ♿ كل كرت زر باسم لعبته، واللي في النص «محدد»
         .accessibilityLabel(Text(game.title))
         .accessibilityAddTraits(isCenter ? .isSelected : [])
         .accessibilityHint(isCenter
             ? Text("يفتح اللعبة", comment: "تلميح VoiceOver للكرت اللي في النص")
             : Text("ينقلها للنص", comment: "تلميح VoiceOver للكرت الجانبي"))
-    }
-
-    // MARK: - السحب
-
-    private var swipe: some Gesture {
-        DragGesture(minimumDistance: 10)
-            .onChanged { value in
-                // نتجاهل السحب العمودي (عشان ما يتعارض مع سكرول الصفحة)
-                guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                dragOffset = value.translation.width
-            }
-            .onEnded { value in
-                withAnimation(animation) {
-                    // السحب يمين يجيب الكرت اللي على اليسار = اللعبة التالية
-                    if value.translation.width > swipeThreshold {
-                        viewModel.selectNext()
-                    } else if value.translation.width < -swipeThreshold {
-                        viewModel.selectPrevious()
-                    }
-                    dragOffset = 0
-                }
-            }
     }
 }
 

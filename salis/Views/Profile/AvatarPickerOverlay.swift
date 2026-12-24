@@ -3,9 +3,10 @@
 //  salis
 //
 //  نافذة «اختر شخصيتك» (7-B): بطاقة في نص الشاشة فيها كاروسيل للأفاتارات الست.
-//  - المختار في النص (100) بحد أصفر، والجانبيين أصغر (80) وباهتين بحد indigo500.
-//  - الكاروسيل يلف (بعد السادس يجي الأول) مثل التصميم.
-//  - الضغط على جانبي أو السحب يغيّر الاختيار، وينحفظ على طول.
+//  - سكرول أفقي حق iOS: الأفاتارات تمشي مع الإصبع وتوقف على أقرب واحد.
+//  - المختار في النص (100) بحد أصفر، والجانبيين يصغرون (80) ويبهتون بحد indigo500 — مع حركة الإصبع.
+//  - يلف بدون نهاية (بعد السادس يجي الأول) مثل التصميم.
+//  - الاختيار ينحفظ على طول، والضغط على جانبي يجيبه للنص.
 //  - الضغط برّا البطاقة أو على ✕ يسكّرها.
 //
 
@@ -17,17 +18,24 @@ struct AvatarPickerOverlay: View {
     let onClose: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var dragOffset: CGFloat = 0
+
+    /// رقم العنصر اللي في النص حالياً (من القائمة المكررة)
+    @State private var position: Int?
 
     private let avatars = Avatar.allCases
+    /// نكرر الست كثير عشان يبان إنه يلف بدون نهاية، ونبدأ من النص
+    private let repeats = 100
     /// ⚠︎ المقاسات من التصميم (ما لها توكن)
     private let centerSize: CGFloat = 100
     private let sideScale: CGFloat = 0.8
-    private let step: CGFloat = 112
-    private let swipeThreshold: CGFloat = 40
+    /// المسافة بين مراكز الأفاتارات في التصميم = 112
+    private var spacing: CGFloat { 112 - centerSize }
 
-    private var animation: Animation? { reduceMotion ? nil : .spring(duration: 0.35) }
+    private var itemCount: Int { avatars.count * repeats }
     private var selectedIndex: Int { avatars.firstIndex(of: selected) ?? 0 }
+    private var animation: Animation? { reduceMotion ? nil : .spring(duration: 0.35) }
+
+    private func avatar(at index: Int) -> Avatar { avatars[index % avatars.count] }
 
     var body: some View {
         ZStack {
@@ -100,41 +108,58 @@ struct AvatarPickerOverlay: View {
         .padding(.top, SalisSpacing.md)
     }
 
-    // MARK: - الكاروسيل
+    // MARK: - الكاروسيل (سكرول حق iOS)
 
     private var carousel: some View {
-        ZStack {
-            ForEach(Array(avatars.enumerated()), id: \.element.id) { index, avatar in
-                avatarButton(avatar, distance: wrappedDistance(index))
+        GeometryReader { geo in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: spacing) {
+                    ForEach(0..<itemCount, id: \.self) { index in
+                        avatarButton(at: index)
+                            .id(index)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            // هامش يخلي الأفاتار يوقف بالضبط في النص
+            .contentMargins(.horizontal, (geo.size.width - centerSize) / 2, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $position, anchor: .center)
+            .scrollIndicators(.hidden)
+        }
+        .frame(height: centerSize + SalisSpacing.xs)
+        // نبدأ من نص القائمة المكررة عند الأفاتار المحفوظ
+        .onAppear {
+            position = (repeats / 2) * avatars.count + selectedIndex
+        }
+        // الإصبع وقّف على أفاتار → ينحفظ
+        .onChange(of: position) { _, newValue in
+            guard let newValue else { return }
+            let newAvatar = avatar(at: newValue)
+            if newAvatar != selected { onSelect(newAvatar) }
+        }
+        // ♿ VoiceOver: عنصر واحد يتغير بالسحب لفوق/تحت بدل ٦٠٠ عنصر مكرر
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("الشخصية", comment: "VoiceOver لكاروسيل اختيار الأفاتار"))
+        .accessibilityValue(Text(selected.accessibilityName))
+        .accessibilityHint(Text("اسحب لفوق أو لتحت لتغيير الشخصية", comment: "تلميح VoiceOver لتغيير الأفاتار"))
+        .accessibilityAdjustableAction { direction in
+            guard let current = position else { return }
+            switch direction {
+            case .increment: position = current + 1
+            case .decrement: position = current - 1
+            @unknown default: break
             }
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: centerSize + SalisSpacing.xs)
-        .clipped()
-        // الإزاحات محسوبة يدوي، فنثبت الاتجاه (RTL: التالي يطلع يسار)
-        .environment(\.layoutDirection, .leftToRight)
-        .contentShape(Rectangle())
-        .gesture(swipe)
-        .animation(animation, value: selected)
     }
 
-    /// المسافة بين الأفاتار والمختار مع اللف: للست تطلع 0، 1، 2، 3، -2، -1
-    /// (يعني السادس يطلع جنب الأول على اليمين، مثل التصميم)
-    private func wrappedDistance(_ index: Int) -> Int {
-        let count = avatars.count
-        let distance = ((index - selectedIndex) % count + count) % count
-        return distance > count / 2 ? distance - count : distance
-    }
+    private func avatarButton(at index: Int) -> some View {
+        let isCenter = index == position
 
-    @ViewBuilder
-    private func avatarButton(_ avatar: Avatar, distance: Int) -> some View {
-        let isCenter = distance == 0
-        let isVisible = abs(distance) <= 1
-
-        Button {
-            withAnimation(animation) { onSelect(avatar) }
+        return Button {
+            withAnimation(animation) { position = index }
         } label: {
-            PlayerAvatar(avatar: avatar, size: centerSize)
+            PlayerAvatar(avatar: avatar(at: index), size: centerSize)
                 .overlay(
                     Circle().strokeBorder(
                         isCenter ? SalisColors.yellow500 : SalisColors.indigo500,
@@ -143,33 +168,12 @@ struct AvatarPickerOverlay: View {
                 )
         }
         .buttonStyle(.plain)
-        .scaleEffect(isCenter ? 1 : sideScale)
-        .opacity(isCenter ? 1 : (isVisible ? 0.55 : 0))
-        // RTL: الرقم الأكبر يروح يسار
-        .offset(x: -CGFloat(distance) * step + dragOffset)
-        .zIndex(isCenter ? 1 : 0)
-        .allowsHitTesting(isVisible)
-        .accessibilityHidden(!isVisible)
-        .accessibilityLabel(Text(avatar.accessibilityName))
-        .accessibilityAddTraits(isCenter ? .isSelected : [])
-    }
-
-    private var swipe: some Gesture {
-        DragGesture(minimumDistance: 10)
-            .onChanged { value in
-                dragOffset = value.translation.width
-            }
-            .onEnded { value in
-                withAnimation(animation) {
-                    // السحب يمين يجيب اللي على اليسار = التالي
-                    if value.translation.width > swipeThreshold {
-                        onSelect(avatars[(selectedIndex + 1) % avatars.count])
-                    } else if value.translation.width < -swipeThreshold {
-                        onSelect(avatars[(selectedIndex - 1 + avatars.count) % avatars.count])
-                    }
-                    dragOffset = 0
-                }
-            }
+        // يكبر ويوضح وهو يقرب من النص — مع الإصبع
+        .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+            content
+                .scaleEffect(phase.isIdentity ? 1 : sideScale)
+                .opacity(phase.isIdentity ? 1 : 0.55)
+        }
     }
 
     // MARK: - النقاط (أول نقطة يمين)
@@ -184,9 +188,7 @@ struct AvatarPickerOverlay: View {
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: selected)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("الشخصية \(ProfileNumber.text(selectedIndex + 1)) من \(ProfileNumber.text(avatars.count))",
-                                 comment: "VoiceOver لنقاط اختيار الأفاتار"))
+        .accessibilityHidden(true)
     }
 }
 

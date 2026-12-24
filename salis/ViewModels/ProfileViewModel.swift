@@ -27,7 +27,7 @@ final class ProfileViewModel {
     @ObservationIgnored private let progressSource: ProfileProgressProviding
     @ObservationIgnored private let defaults: UserDefaults
 
-    init(progressSource: ProfileProgressProviding = EmptyProfileProgress(),
+    init(progressSource: ProfileProgressProviding = ActivityProfileProgress(),
          defaults: UserDefaults = .standard) {
         self.progressSource = progressSource
         self.defaults = defaults
@@ -40,7 +40,7 @@ final class ProfileViewModel {
     // MARK: - التقدم
 
     var todayIndex: Int { ProfileWeekday.todayIndex() }
-    var streak: Int { progress.streak(today: todayIndex) }
+    var streak: Int { progress.streakDays }
 
     func refresh() {
         progress = progressSource.currentProgress()
