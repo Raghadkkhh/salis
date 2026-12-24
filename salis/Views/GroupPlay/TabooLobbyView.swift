@@ -248,8 +248,9 @@ struct IconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: iconSize * 0.8, weight: .semibold))
-                .foregroundStyle(GroupTheme.text)
+                // Same as the back button in the solo games (style guide: 20pt, Indigo50)
+                .font(.system(size: iconSize, weight: .semibold))
+                .foregroundStyle(GroupTheme.textOnCard)
                 .frame(width: GroupTheme.iconButtonSize, height: GroupTheme.iconButtonSize)
                 .background(GroupTheme.iconButtonFill, in: Circle())
                 .frame(width: GroupTheme.minTouchSize, height: GroupTheme.minTouchSize)
