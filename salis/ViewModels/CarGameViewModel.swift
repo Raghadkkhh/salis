@@ -1,0 +1,376 @@
+//
+//  CarGameViewModel.swift
+//  salis
+//
+//  Created by Raghad Alsnaie on 23/12/2026.
+//
+
+import SwiftUI
+@MainActor
+@Observable
+final class CarGameViewModel {
+
+    private(set) var sentences: [GameSentence] = []
+    private(set) var sentenceIndex = 0
+    var sentenceCount: Int { sentences.count }
+    var sentenceIDs: [String] { sentences.map(\.id) }
+
+    private(set) var layout = RoadLayout()
+    var words: [String] { layout.words }
+    var wordEnds: [CGFloat] { layout.wordEnds }
+    var wordStarts: [CGFloat] { layout.wordStarts }
+    var bumps: [CGFloat] { layout.bumps }
+    var bumpAfterWord: [Int] { layout.bumpAfterWord }
+    var total: CGFloat { layout.total }
+
+    var detector = BreathOnsetDetector()
+    var state: CarState = .idle
+    var travelled: CGFloat = 0
+    var nextBump = 0
+    var breathProgress = 0.0
+    var hint: String?
+    var message: String?
+    var results: [OnsetResult] = []
+
+    var recognitionOn = false
+    var heard = ""
+    var speechStatus = ""
+
+    var liveDB = -120.0
+    var floorDB = -60.0
+    var voiceDB: Double { floorDB + detector.tuning.voicedMarginDB }
+    var hiMargin = 0.0
+    var periodicity = 0.0
+    var zcr = 0.0
+    var classText = "ساكت"
+    var readingsCount = 0
+    var isMoving = false
+    var isPaused = false
+    var points = 0
+    var debugHold = false
+    var debugBreath = false
+
+    @ObservationIgnored private let monitor = AudioFeatureMonitor()
+    @ObservationIgnored private let sink: SpeechAudioSink
+    @ObservationIgnored private let speech: SpeechMatcher
+    @ObservationIgnored private var listenTask: Task<Void, Never>?
+    @ObservationIgnored private var loopTask: Task<Void, Never>?
+    @ObservationIgnored private var awaitingOnset = false
+    @ObservationIgnored private var debugBreathTime = 0.0
+    @ObservationIgnored private var consumed = 0
+    @ObservationIgnored private var lastTokens: [String] = []
+    @ObservationIgnored private var voicedAccum = 0.0
+    @ObservationIgnored private var tokensEverArrived = false
+
+    init() {
+        let s = SpeechAudioSink()
+        sink = s
+        speech = SpeechMatcher(sink: s)
+        pickSentences()
+    }
+
+    private func pickSentences() {
+        sentences = Array(GameSentence.pool.shuffled().prefix(CarTuning.sentencesPerGame))
+        sentenceIndex = 0
+        layout = RoadLayout(phrases: sentences[0].phrases)
+    }
+
+    var reachedCount: Int { wordEnds.filter { $0 <= travelled + 0.5 }.count }
+    var currentWordIndex: Int? { words.indices.contains(reachedCount) ? reachedCount : nil }
+    /// 0...1 over the whole game (all sentences)
+    var progress: Double {
+        guard sentenceCount > 0 else { return 0 }
+        let within = total > 0 ? Double(travelled / total) : 0
+        return min((Double(sentenceIndex) + within) / Double(sentenceCount), 1)
+    }
+    var isRunning: Bool { state != .idle && state != .finished }
+
+    // MARK: Control
+
+    func startGame() async {
+        guard !isRunning else { return }
+        guard await monitor.requestPermission() else {
+            message = "الميكروفون مقفل. فعّله من إعدادات الجوال."
+            return
+        }
+        let speechReady = await speech.prepare()
+        do {
+            let stream = try monitor.start(sink: speechReady ? sink : nil)
+            reset()
+            recognitionOn = speechReady
+            if !speechReady {
+                message = "التعرف على الكلام غير متاح، نستخدم الوضع الزمني بدل ما نتحقق من الكلمة."
+            }
+            state = .calibrating
+            hint = "اسكت شوي… نقيس هدوء المكان"
+            listenTask = Task { [weak self] in
+                for await frame in stream { self?.handle(frame) }
+            }
+            if speechReady { beginSpeech() }
+            startLoop()
+        } catch {
+            message = "تعذّر تشغيل الميكروفون: \(error.localizedDescription)"
+        }
+    }
+
+    private func beginSpeech() {
+        speech.onTokens = { [weak self] tokens in self?.handleTokens(tokens) }
+        speech.onReset = { [weak self] in self?.consumed = 0; self?.lastTokens = [] }
+        speech.onStatus = { [weak self] text in self?.speechStatus = text }
+        let all = sentences.flatMap { $0.phrases }.flatMap { $0.split(separator: " ").map { String($0) } }
+        speech.begin(contextualWords: all)
+    }
+
+    func setPaused(_ paused: Bool) {
+        isPaused = paused
+        if !paused { consumed = lastTokens.count }
+    }
+
+    func stop() {
+        listenTask?.cancel(); loopTask?.cancel()
+        listenTask = nil; loopTask = nil
+        speech.stop()
+        monitor.stop()
+        if state != .finished { state = .idle }
+    }
+
+    private func reset() {
+        detector.restart()
+        pickSentences()
+        travelled = 0; nextBump = 0; breathProgress = 0
+        hint = nil; message = nil; readingsCount = 0
+        isPaused = false; points = 0
+        results = []; awaitingOnset = false; debugBreathTime = 0; isMoving = false
+        heard = ""; consumed = 0; lastTokens = []
+        speechStatus = ""; voicedAccum = 0; tokensEverArrived = false
+        recognitionOn = false
+    }
+
+    // MARK: Audio input
+
+    private func handle(_ frame: FrameFeatures) {
+        guard !isPaused else { return }
+        let events = detector.process(frame)
+        readingsCount += 1
+        liveDB = detector.smoothedDB
+        floorDB = detector.noiseFloor
+        periodicity = frame.periodicity
+        zcr = frame.zcr
+        hiMargin = detector.hiMargin
+        switch detector.soundClass {
+        case .voiced:  classText = "صوت"
+        case .breath:  classText = "نفَس"
+        case .silence: classText = "ساكت"
+        }
+        for e in events { apply(e) }
+    }
+
+    private func apply(_ event: OnsetEvent) {
+        switch event {
+        case .breathCompleted:
+            if state == .atBump { passBump() }
+        case .voiceOnset(let info):
+            if awaitingOnset { evaluate(info) }
+        case .voiceEnded(let seconds):
+            if recognitionOn {
+                evaluateTokens(allowLast: true)
+            } else {
+                completeSpokenWord(segmentSeconds: seconds)
+            }
+        }
+    }
+
+    // MARK: Word checking (speech recognition)
+    // The speaker takes as long as needed. A word is accepted only when fully matched,
+    // and the last heard word waits until the speaker stops (so a partial word never counts).
+    //
+
+    private func handleTokens(_ tokens: [String]) {
+        guard !isPaused else { return }
+        lastTokens = tokens
+        if !tokens.isEmpty { tokensEverArrived = true }
+        heard = tokens.joined(separator: " ")
+        evaluateTokens(allowLast: !detector.speakingNow)
+    }
+
+    private func evaluateTokens(allowLast: Bool) {
+        guard recognitionOn, state == .driving else { return }
+        let tokens = lastTokens
+        let limit = allowLast ? tokens.count : tokens.count - 1
+
+        var idx = min(consumed, tokens.count)
+        while let wi = currentWordIndex, idx < limit {
+            if nextBump < bumps.count, travelled >= bumps[nextBump] { break }
+            guard let hit = (idx..<limit).first(where: {
+                ArabicWordMatcher.matches(target: words[wi], heard: tokens[$0])
+            }) else { break }
+            idx = hit + 1
+            consumed = idx
+            accept(wi)
+        }
+    }
+
+    private func accept(_ wordIndex: Int) {
+        hint = nil
+        points += 10
+        withAnimation(.easeInOut(duration: 0.6)) { travelled = wordEnds[wordIndex] }
+    }
+
+    private func completeSpokenWord(segmentSeconds: Double) {
+        guard state == .driving, segmentSeconds >= 0.15, let i = currentWordIndex else { return }
+        let fraction = (travelled - wordStarts[i]) / (wordEnds[i] - wordStarts[i])
+        if fraction >= CarTuning.snapFraction {
+            withAnimation(.easeOut(duration: 0.25)) { travelled = wordEnds[i] }
+        }
+    }
+
+    // MARK: Strategy check after a bump
+
+    private func evaluate(_ info: OnsetInfo) {
+        awaitingOnset = false
+        let idx = (bumpAfterWord[max(nextBump - 1, 0)]) + 1
+        let word = words.indices.contains(idx) ? words[idx] : ""
+        results.append(OnsetResult(word: word, connected: info.connectedToBreath, gentle: info.gentle))
+
+        switch (info.connectedToBreath, info.gentle) {
+        case (true, true):   hint = "ممتاز! ربطت الكلام بالنفَس وبدأت بنعومة 🌟"
+        case (true, false):  hint = "ربطت الكلام بالنفَس 👏 جرّب تبدأ الصوت أنعم"
+        case (false, true):  hint = "بداية ناعمة 👏 جرّب تكمل مباشرة مع النفَس"
+        case (false, false): hint = "محاولة حلوة: نفَس، وصوت هادي يطلع معه"
+        }
+    }
+
+    // MARK: Game loop (30 fps)
+
+    private func startLoop() {
+        loopTask?.cancel()
+        loopTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(33))
+                self?.tick(1.0 / 30.0)
+            }
+        }
+    }
+
+    private func tick(_ dt: Double) {
+        guard !isPaused else { return }
+        let talking = detector.speakingNow || debugHold
+        let moving = detector.voicedNow || debugHold
+        let breathing = detector.soundClass == .breath || debugBreath
+        isMoving = moving
+
+        switch state {
+        case .calibrating:
+            if !detector.isCalibrating {
+                state = .driving
+                hint = nil
+            }
+
+        case .driving:
+            if recognitionOn {
+                if moving { voicedAccum += dt }
+                if voicedAccum >= 4 && !tokensEverArrived {
+                    recognitionOn = false
+                    speech.stop()
+                    message = "التعرف على الكلام ما استجاب، نستخدم الوضع الزمني. (\(speechStatus))"
+                    hint = nil
+                    return
+                }
+                if hint == nil, !awaitingOnset, let wi = currentWordIndex {
+                    hint = "قل: «\(words[wi])»"
+                }
+            } else {
+                if moving {
+                    travelled += CarTuning.speed * CGFloat(dt)
+                    if !awaitingOnset { hint = nil }
+                } else if hint == nil && !awaitingOnset {
+                    hint = "تكلّم عشان تتحرك السيارة"
+                }
+            }
+            if nextBump < bumps.count, travelled >= bumps[nextBump] {
+                travelled = bumps[nextBump]
+                state = .atBump
+                breathProgress = 0
+                debugBreathTime = 0
+                consumed = lastTokens.count
+                hint = "مطب! خذ نفَس هادي 🌬️"
+            } else if travelled >= total {
+                travelled = total
+                completeSentence()
+            }
+
+        case .atBump:
+            if debugBreath {
+                debugBreathTime += dt
+                if debugBreathTime >= detector.tuning.minBreathSeconds { passBump(); return }
+            } else {
+                debugBreathTime = 0
+            }
+
+            let run = max(detector.breathRunSeconds, debugBreathTime)
+            breathProgress = min(run / detector.tuning.minBreathSeconds, 1)
+
+            if talking && !breathing {
+                hint = "هذا كلام مو نفَس، اسكت وخذ نفَس 🌬️"
+            } else if breathing {
+                hint = "حلو، كمّل النفَس 🌬️"
+            } else {
+                hint = "خذ نفَس هادي، يكفي أنه ينسمع"
+            }
+
+        case .idle, .sentenceDone, .finished:
+            break
+        }
+    }
+
+    private func passBump() {
+        let target = bumps[nextBump] + CarTuning.bumpGap
+        nextBump += 1
+        breathProgress = 0
+        awaitingOnset = true
+        points += 20
+        consumed = lastTokens.count
+        hint = "كمّل الجملة مباشرة مع النفَس، وابدأ الصوت بنعومة"
+        state = .driving
+        withAnimation(.easeInOut(duration: 0.8)) { travelled = target }
+    }
+
+    // MARK: Sentences
+
+    private func completeSentence() {
+        guard sentenceIndex + 1 < sentences.count else { finish(); return }
+        state = .sentenceDone
+        hint = "أحسنت! خلّصت الجملة \(sentenceIndex + 1) من \(sentences.count) 🎉"
+        let finished = sentenceIndex
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(CarTuning.betweenSentences))
+            guard let self, self.state == .sentenceDone, self.sentenceIndex == finished else { return }
+            self.startSentence(finished + 1)
+        }
+    }
+
+    private func startSentence(_ index: Int) {
+        sentenceIndex = index
+        layout = RoadLayout(phrases: sentences[index].phrases)
+        travelled = 0; nextBump = 0; breathProgress = 0
+        awaitingOnset = false
+        consumed = lastTokens.count
+        hint = nil
+        state = .driving
+    }
+
+    private func finish() {
+        stop()
+        state = .finished
+        hint = "خلّصت الجمل الثلاث! أحسنت 🎉"
+    }
+
+    #if DEBUG
+    func debugStart() {
+        reset()
+        state = .driving
+        hint = "تكلّم عشان تتحرك السيارة"
+        startLoop()
+    }
+    #endif
+}
