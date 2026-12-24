@@ -51,6 +51,8 @@ struct TabooTurnHandoff: View {
         .onAppear {
             withAnimation(.spring(response: 0.45, dampingFraction: 0.7)) { appeared = true }
         }
+        // Haptics (team rule): "دورك!" = .warning, only on the next explainer's phone
+        .sensoryFeedback(.warning, trigger: appeared) { _, shown in shown && isMe }
         .accessibilityElement(children: .combine)
     }
 }

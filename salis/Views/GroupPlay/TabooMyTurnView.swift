@@ -240,6 +240,9 @@ struct TabooMyTurnView: View {
                 .fill(GroupTheme.border)
                 .frame(width: 1, height: 44)
             TimerRing(secondsLeft: secondsLeft, totalSeconds: totalSeconds)
+                // Haptics (team rule): a point = .success, "time almost up" = .warning
+                .sensoryFeedback(.success, trigger: score) { old, new in new > old }
+                .sensoryFeedback(.warning, trigger: secondsLeft) { _, new in new == 10 }
         }
         .padding(.horizontal, GroupTheme.padding + 4)
         .frame(height: 76)
@@ -520,6 +523,7 @@ struct TabooMyTurnView: View {
                                     }
                                 }
                                 .buttonStyle(.plain)
+                                .sensoryFeedback(.selection, trigger: chosenNextID) { _, new in new == player.id }
                                 .accessibilityLabel(player.name)
                                 .accessibilityAddTraits(isOn ? .isSelected : [])
                             }

@@ -81,3 +81,14 @@ enum GroupTheme {
     static let iconSize      = SalisIcon.regular  // 20
     static let closeIconSize = SalisIcon.close    // 16
 }
+
+
+/// Buttons in the group games: dim a little when pressed, and a light tap (haptics).
+/// Team rule: a point = .success, "heads up" = .warning, a choice = .selection, any other button = light tap.
+struct GroupTapStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
+    }
+}

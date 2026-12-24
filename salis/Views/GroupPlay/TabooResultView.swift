@@ -91,6 +91,10 @@ struct TabooResultView: View {
 
     private var header: some View {
         HStack {
+            // ✕ first = on the right (RTL), same place as the exit button in the game
+            IconButton(systemName: "xmark", iconSize: GroupTheme.closeIconSize, action: onClose)
+                .accessibilityLabel("سكّر")
+            Spacer()
             // A small dot between the two, not "·", which looks like the Arabic zero (٠)
             HStack(spacing: 8) {
                 Text("قول بس لا تقول")
@@ -105,9 +109,6 @@ struct TabooResultView: View {
                 .padding(.horizontal, 16)
                 .frame(height: 36)
                 .background(GroupTheme.modal, in: .rect(cornerRadius: GroupTheme.radiusCard))
-            Spacer()
-            IconButton(systemName: "xmark", iconSize: GroupTheme.closeIconSize, action: onClose)
-                .accessibilityLabel("سكّر")
         }
     }
 
@@ -217,6 +218,7 @@ private struct RatingCard: View {
                             .scaleEffect(isOn ? 1.05 : 1)
                     }
                     .buttonStyle(.plain)
+                    .sensoryFeedback(.selection, trigger: selection) { _, new in new == value }
                     .accessibilityLabel("\(value) من ٥")
                     .accessibilityAddTraits(isOn ? .isSelected : [])
                     if value < 5 { Spacer(minLength: 0) }

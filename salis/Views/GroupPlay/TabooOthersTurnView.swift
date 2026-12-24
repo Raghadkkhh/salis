@@ -101,6 +101,12 @@ struct TabooOthersTurnView: View {
             }
         }
         .task { await runTimer() }
+        // Haptics (team rule): my point = .success, someone else's = a light tap
+        .sensoryFeedback(trigger: latestGuess) { _, guess in
+            guard let guess else { return nil }
+            let mine = players.first { $0.id == guess.playerID }?.isMe == true
+            return mine ? .success : .impact(weight: .light)
+        }
         .onChange(of: latestGuess) { _, guess in
             guard let guess else { return }
             Task { await reveal(guess) }
