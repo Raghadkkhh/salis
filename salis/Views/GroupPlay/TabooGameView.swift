@@ -33,6 +33,8 @@ struct TabooGameView: View {
     @State private var played: Set<Int> = []   // who already explained
     @State private var startDate = Date()
     @State private var didFinish = false
+    /// Who explains next, shown for 2 seconds before their turn starts.
+    @State private var handoff: LobbyPlayer?
 
     private var meIndex: Int { players.firstIndex(where: \.isMe) ?? 0 }
 
@@ -73,6 +75,12 @@ struct TabooGameView: View {
                 )
                 .id(turnIndex)
                 .transition(.opacity)
+            }
+
+            if let handoff {
+                TabooTurnHandoff(player: handoff, isMe: handoff.isMe)
+                    .transition(.opacity)
+                    .zIndex(1)
             }
         }
         .task(id: turnIndex) { await pretendGuesses() }
@@ -121,7 +129,16 @@ struct TabooGameView: View {
         played.insert(turnIndex)
         if played.count >= players.count { finish(); return }
         guard let next, let index = players.firstIndex(where: { $0.id == next.id }) else { return }
-        withAnimation(.easeInOut(duration: 0.4)) { turnIndex = index }
+        // Show "دورك!" / "الدور على …" for 2 seconds, then start the new turn
+        // (so the popup doesn't eat the new explainer's time).
+        withAnimation(.easeOut(duration: 0.25)) { handoff = next }
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            withAnimation(.easeInOut(duration: 0.4)) {
+                turnIndex = index
+                handoff = nil
+            }
+        }
     }
 
     /// Five sample players; `me` says which one holds this phone.
