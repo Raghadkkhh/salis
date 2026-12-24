@@ -87,5 +87,5 @@ struct ProfileHeader: View {
     .padding()
     .background(SalisColors.navy800)
     .environment(\.layoutDirection, .rightToLeft)
-    .preferredColorScheme(.dark)
+    
 }

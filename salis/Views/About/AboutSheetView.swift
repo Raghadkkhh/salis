@@ -11,6 +11,7 @@ import SwiftUI
 struct AboutSheetView: View {
     @State private var viewModel: AboutViewModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(viewModel: AboutViewModel = AboutViewModel()) {
@@ -62,15 +63,15 @@ struct AboutSheetView: View {
         }
         .background(alignment: .top) { background }
         .environment(\.layoutDirection, .rightToLeft)
-        .preferredColorScheme(.dark)
+        
     }
 
     /// تدرج navy700 → navy800 (من ٠٪ إلى ٤٥٪) مع حد علوي خفيف
     private var background: some View {
         LinearGradient(
             stops: [
-                .init(color: SalisColors.navy700, location: 0),
-                .init(color: SalisColors.navy800, location: 0.45)
+                .init(color: colorScheme == .dark ? SalisColors.navy700 : SalisColors.welcomeTop, location: 0),
+                .init(color: colorScheme == .dark ? SalisColors.navy800 : SalisColors.black, location: 0.45)
             ],
             startPoint: .top,
             endPoint: .bottom
@@ -100,7 +101,7 @@ private struct AboutSheetPreview: View {
                     .presentationCornerRadius(SalisRadius.sheet)
             }
             .background(HomeBackground())
-            .preferredColorScheme(.dark)
+           
     }
 }
 

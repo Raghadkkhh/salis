@@ -45,5 +45,5 @@ struct ProfileTopBar: View {
 #Preview {
     ProfileTopBar { }
         .environment(\.layoutDirection, .rightToLeft)
-        .preferredColorScheme(.dark)
+       
 }

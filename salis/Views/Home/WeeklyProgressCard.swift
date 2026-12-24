@@ -100,5 +100,5 @@ struct WeeklyProgressCard: View {
             .padding(.top, 120)
     }
     .environment(\.layoutDirection, .rightToLeft)
-    .preferredColorScheme(.dark)
+    
 }
