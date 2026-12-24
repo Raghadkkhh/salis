@@ -242,7 +242,7 @@ struct TabooMyTurnView: View {
             TimerRing(secondsLeft: secondsLeft, totalSeconds: totalSeconds)
                 // Haptics (team rule): a point = .success, "time almost up" = .warning
                 .sensoryFeedback(.success, trigger: score) { old, new in new > old }
-                .sensoryFeedback(.warning, trigger: secondsLeft) { _, new in new == 10 }
+                .countdownHaptics(secondsLeft: secondsLeft)
         }
         .padding(.horizontal, GroupTheme.padding + 4)
         .frame(height: 76)
@@ -713,6 +713,7 @@ private struct GuesserTile: View {
             }
         }
         .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: isSelected) { _, new in new }   // tap on who guessed
         .accessibilityLabel(player.name)
         .accessibilityHint("يعطيه نقطة ويجيب كلمة جديدة")
         .accessibilityAddTraits(isSelected ? .isSelected : [])

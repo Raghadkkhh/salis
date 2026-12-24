@@ -1,0 +1,58 @@
+//
+//  DiwaniyaFlowView.swift
+//  salis
+//
+//  Joins the Diwaniya screens together:
+//  DiwaniyaRoom (11-A, with DiwaniyaTopic 11-B) → DiwaniyaExitAlert (11-C) → DiwaniyaResult (11-D).
+//  Random group: no room code, you go straight into the room.
+//  Home opens it; onClose goes back home.
+//
+
+import SwiftUI
+
+struct DiwaniyaFlowView: View {
+
+    var onClose: () -> Void = {}
+
+    private enum Step: Equatable {
+        case room
+        case result(TabooSessionResult)
+    }
+
+    @State private var step: Step = .room
+    @State private var players = DiwaniyaRoomView.samplePlayers()
+
+    var body: some View {
+        ZStack {
+            switch step {
+            case .room:
+                DiwaniyaRoomView(players: players) { result in
+                    go(.result(result))
+                }
+                .transition(.opacity)
+
+            case .result(let result):
+                DiwaniyaResultView(
+                    players: players,
+                    result: result,
+                    onClose: onClose,                       // ✕ → home
+                    onSave: { _, _ in onClose() },          // احفظ وكمّل → home. Later: save for رحلتي
+                    onBackToRoom: { go(.room) }             // ارجع للديوانية
+                )
+                .transition(.opacity)
+            }
+        }
+        // Every button gives a light tap (haptics team rule)
+        .buttonStyle(GroupTapStyle())
+    }
+
+    private func go(_ next: Step) {
+        withAnimation(.easeInOut(duration: 0.3)) { step = next }
+    }
+}
+
+#Preview("ديوانية سلس") {
+    DiwaniyaFlowView()
+        .environment(\.layoutDirection, .rightToLeft)
+        .preferredColorScheme(.dark)
+}

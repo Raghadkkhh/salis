@@ -24,12 +24,25 @@ struct TabooResultView: View {
     /// Gets the two ratings (1 to 5). Later: saved locally so they show in رحلتي.
     var onSave: (_ benefit: Int, _ confidence: Int) -> Void
     var onPlayAgain: () -> Void
+    /// What changes for the Diwaniya (11-D). Defaults = Taboo (10-E).
+    var gameTitle = "قول بس لا تقول"
+    var showsRounds = true
+    var countTitle = "كم كلمة خمّنت"
+    var secondaryTitle = "العب مرة ثانية"
 
     init(players: [LobbyPlayer] = TabooGameView.samplePlayers(me: 0),
          result: TabooSessionResult = TabooSessionResult(minutes: 18, wordsIGuessed: 4, rounds: 5),
          onClose: @escaping () -> Void = {},
          onSave: @escaping (_ benefit: Int, _ confidence: Int) -> Void = { _, _ in },
-         onPlayAgain: @escaping () -> Void = {}) {
+         onPlayAgain: @escaping () -> Void = {},
+         gameTitle: String = "قول بس لا تقول",
+         showsRounds: Bool = true,
+         countTitle: String = "كم كلمة خمّنت",
+         secondaryTitle: String = "العب مرة ثانية") {
+        self.gameTitle = gameTitle
+        self.showsRounds = showsRounds
+        self.countTitle = countTitle
+        self.secondaryTitle = secondaryTitle
         self.players = players
         self.result = result
         self.onClose = onClose
@@ -97,11 +110,13 @@ struct TabooResultView: View {
             Spacer()
             // A small dot between the two, not "·", which looks like the Arabic zero (٠)
             HStack(spacing: 8) {
-                Text("قول بس لا تقول")
-                Circle()
-                    .fill(GroupTheme.textHint)
-                    .frame(width: 4, height: 4)
-                Text(roundsText)
+                Text(gameTitle)
+                if showsRounds {
+                    Circle()
+                        .fill(GroupTheme.textHint)
+                        .frame(width: 4, height: 4)
+                    Text(roundsText)
+                }
             }
                 .font(GroupTheme.caption)
                 .foregroundStyle(GroupTheme.text)
@@ -120,7 +135,7 @@ struct TabooResultView: View {
             Rectangle()
                 .fill(GroupTheme.border)
                 .frame(width: 1, height: 44)
-            stat(title: "كم كلمة خمّنت", value: RoomCode.arabicDigits(String(result.wordsIGuessed)))
+            stat(title: countTitle, value: RoomCode.arabicDigits(String(result.wordsIGuessed)))
         }
         .frame(height: 80)
         .background(GroupTheme.card, in: .rect(cornerRadius: GroupTheme.radiusCard))
@@ -174,7 +189,7 @@ struct TabooResultView: View {
             .animation(.easeOut(duration: 0.2), value: canSave)
 
             Button(action: onPlayAgain) {
-                Text("العب مرة ثانية")
+                Text(secondaryTitle)
                     .font(GroupTheme.body)
                     .foregroundStyle(GroupTheme.text)
                     .frame(maxWidth: .infinity)
@@ -292,7 +307,7 @@ private struct CampfireScene: View {
     }
 }
 
-private struct Campfire: View {
+struct Campfire: View {
     @State private var flicker = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -316,7 +331,7 @@ private struct Campfire: View {
     }
 }
 
-private struct FlameShape: Shape {
+struct FlameShape: Shape {
     func path(in r: CGRect) -> Path {
         let w = r.width, h = r.height, x = r.minX, y = r.minY
         let cy = y + h - w / 2

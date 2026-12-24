@@ -71,6 +71,7 @@ struct TabooOthersTurnView: View {
                         HStack {
                             Spacer()
                             TimerRing(secondsLeft: secondsLeft, totalSeconds: totalSeconds)
+                                .countdownHaptics(secondsLeft: secondsLeft)
                                 .padding(6)   // room for the beat in the last 10 seconds
                         }
                         if let revealed {

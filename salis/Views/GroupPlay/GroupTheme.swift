@@ -8,6 +8,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 enum GroupTheme {
 
@@ -88,7 +89,48 @@ enum GroupTheme {
 struct GroupTapStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            // The whole button can be tapped, not just its text (outlined buttons have no fill)
+            .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.7 : 1)
             .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
+    }
+}
+
+
+// MARK: - Countdown haptics (team rule)
+
+/// Last 5 seconds: one strong tap each second (٥، ٤، ٣، ٢، ١).
+/// Time up: a long buzz (strong taps close together for about a second).
+struct CountdownHaptics: ViewModifier {
+    let secondsLeft: Int
+
+    func body(content: Content) -> some View {
+        content
+            .sensoryFeedback(.impact(weight: .heavy, intensity: 1), trigger: secondsLeft) { _, new in
+                (1...5).contains(new)
+            }
+            .onChange(of: secondsLeft) { _, new in
+                if new == 0 { GroupHaptics.timeUp() }
+            }
+    }
+}
+
+enum GroupHaptics {
+    /// A long buzz that says "time is up".
+    @MainActor static func timeUp() {
+        let generator = UIImpactFeedbackGenerator(style: .heavy)
+        generator.prepare()
+        Task { @MainActor in
+            for _ in 0..<8 {
+                generator.impactOccurred(intensity: 1)
+                try? await Task.sleep(for: .milliseconds(110))
+            }
+        }
+    }
+}
+
+extension View {
+    func countdownHaptics(secondsLeft: Int) -> some View {
+        modifier(CountdownHaptics(secondsLeft: secondsLeft))
     }
 }

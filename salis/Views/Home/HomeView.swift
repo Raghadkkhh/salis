@@ -74,6 +74,10 @@ struct HomeView: View {
             if kind == .taboo {
                 TabooFlowView(onClose: { viewModel.path.removeAll() })
                     .toolbar(.hidden, for: .navigationBar)
+            } else if kind == .fire {
+                // ديوانية سلس (لمياء)
+                DiwaniyaFlowView(onClose: { viewModel.path.removeAll() })
+                    .toolbar(.hidden, for: .navigationBar)
             } else {
                 let game = viewModel.games.first { $0.kind == kind }
                 PlaceholderScreen(title: Text(game?.title ?? "اللعبة"))
