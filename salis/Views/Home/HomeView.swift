@@ -31,7 +31,7 @@ struct HomeView: View {
                 .presentationCornerRadius(SalisRadius.sheet)
         }
         .environment(\.layoutDirection, .rightToLeft)
-        .preferredColorScheme(.dark)
+        
     }
 
     // MARK: - المحتوى

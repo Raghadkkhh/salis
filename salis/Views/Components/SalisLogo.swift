@@ -28,6 +28,7 @@ struct SalisLogo: View {
 
     var size: CGFloat = 128
     var style: Style = .full
+    @Environment(\.colorScheme) private var colorScheme
 
     /// نسبة كل مقاس لمساحة الرسم الأصلية (128).
     private var unit: CGFloat { size / 128 }
@@ -38,7 +39,9 @@ struct SalisLogo: View {
                 RoundedRectangle(cornerRadius: 28.75 * unit, style: .continuous)
                     .fill(
                         LinearGradient(
-                            colors: [SalisColors.glowTop, SalisColors.navy800],
+                            colors: colorScheme == .dark
+                                ? [SalisColors.glowTop, SalisColors.navy800]
+                                : [SalisColors.indigo500, SalisColors.indigo500],
                             startPoint: .top,
                             endPoint: .bottom
                         )

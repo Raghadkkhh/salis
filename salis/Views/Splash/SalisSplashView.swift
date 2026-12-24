@@ -17,16 +17,17 @@ struct SalisSplashView: View {
 
     // MARK: - الألوان (SalisColors فقط)
     private let navy      = SalisColors.navy800      // الخلفية
-    private let yellow    = SalisColors.yellow500    // الخط الأصفر والحركات والزر
-    private let indigo    = SalisColors.indigo400    // الخط البنفسجي
+    private var yellow: Color { colorScheme == .dark ? SalisColors.yellow500 : SalisColors.coral500 }   // خط الشعار (مرجاني في الفاتح مثل التصميم)
+    private var indigo: Color { colorScheme == .dark ? SalisColors.indigo400 : Color(red: 166/255, green: 162/255, blue: 236/255) }   // الخط البنفسجي
     private let title     = SalisColors.indigo50     // عنوان «سَلِس» ونص الشرائح
     private let lavender  = SalisColors.indigo100    // جملة الوصف
-    private let chipFill  = SalisColors.navy600      // خلفية الشرائح
-    private let chipLine  = SalisColors.indigo500    // حد الشرائح
+    private var chipFill: Color { colorScheme == .dark ? SalisColors.navy600 : SalisColors.cardSurface }   // خلفية الشرائح
+    private var chipLine: Color { colorScheme == .dark ? SalisColors.indigo500 : SalisColors.glowTop }   // حد الشرائح
     private let coral     = SalisColors.coral500     // نقطة «لعب فردي»
-    private let lilac     = SalisColors.indigo200    // نقطة «رحلة تقدّم»
+    private let lilac     = Color(red: 166/255, green: 162/255, blue: 236/255)    // نقطة «رحلة تقدّم»
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     /// طول الدورة بالثواني. كل التوقيتات نسبة منه:
     /// الشعار يكتمل عند ٦٠٪ (٣٫٦ ث)، والكلام يخلص تقريباً عند ٤٫٤ ث
@@ -100,7 +101,7 @@ struct SalisSplashView: View {
 
             HStack(spacing: 8 * s) {
                 chip(LocalizedStringResource("لعب فردي", comment: "شريحة في شاشة البداية"), dot: coral, s: s)
-                chip(LocalizedStringResource("لعب جماعي", comment: "شريحة في شاشة البداية"), dot: yellow, s: s)
+                chip(LocalizedStringResource("لعب جماعي", comment: "شريحة في شاشة البداية"), dot: colorScheme == .dark ? SalisColors.yellow500 : SalisColors.yellow600, s: s)
                 chip(LocalizedStringResource("رحلة تقدّم", comment: "شريحة في شاشة البداية"), dot: lilac, s: s)
             }
             .fadeDown(textProgress(t, delay: 0.30), s: s)

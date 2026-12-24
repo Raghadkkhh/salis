@@ -15,7 +15,7 @@ import UIKit
 
 extension Color {
     /// Titles and selected goal text
-    static var textPrimary: Color { Color.white }
+    static var textPrimary: Color { Color.indigo50 }
     /// Body text, verse meanings, unselected goals
     static var textSecondary: Color { Color.indigo100 }
     /// Notes, the sura reference and the counter
@@ -66,6 +66,7 @@ struct PrimaryButtonStyle: ButtonStyle {
 private struct PrimaryButton: View {
     let configuration: ButtonStyleConfiguration
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let useLiquidGlass = true
@@ -84,7 +85,7 @@ private struct PrimaryButton: View {
     private var label: some View {
         let text = configuration.label
             .font(AppFont.text(.headline))
-            .foregroundStyle(Color.navy800.opacity(isEnabled ? 1 : 0.55))
+            .foregroundStyle((colorScheme == .dark ? Color.navy800 : Color.indigo50).opacity(isEnabled ? 1 : 0.55))
             .multilineTextAlignment(.center)
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
@@ -157,7 +158,11 @@ struct TagChip: View {
 
 struct GoalCheckbox: View {
     let isOn: Bool
-    private let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+    @Environment(\.colorScheme) private var colorScheme
+    /// Round in light mode (as in the light design), rounded square in dark mode.
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: colorScheme == .dark ? 7 : 12, style: colorScheme == .dark ? .continuous : .circular)
+    }
 
     var body: some View {
         ZStack {
@@ -165,9 +170,9 @@ struct GoalCheckbox: View {
                 shape.fill(Color.coral500)
                 Image(systemName: "checkmark")
                     .font(.system(size: 11, weight: .heavy))
-                    .foregroundStyle(Color.navy800)
+                    .foregroundStyle(colorScheme == .dark ? Color.navy800 : Color.indigo50)
             } else {
-                shape.strokeBorder(Color.indigo400, lineWidth: 1.5)
+                shape.strokeBorder(colorScheme == .dark ? Color.indigo400 : Color(red: 166/255, green: 162/255, blue: 236/255), lineWidth: 1.5)
             }
         }
         .frame(width: 24, height: 24)
@@ -190,6 +195,7 @@ struct WelcomeBackground: View {
 struct GlowBackground: View {
     enum Variant { case prayer, reflection, goals }
     var variant: Variant = .reflection
+    @Environment(\.colorScheme) private var colorScheme
 
     private var pinkY: CGFloat { variant == .prayer ? 0.31 : 0.21 }
     private var blueY: CGFloat { variant == .prayer ? 0.69 : 0.71 }
@@ -197,27 +203,59 @@ struct GlowBackground: View {
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width
-            ZStack {
-                LinearGradient(
-                    stops: [
-                        .init(color: Color.glowTop, location: 0),
-                        .init(color: Color.navy800, location: 0.45),
-                        .init(color: Color.navy800, location: 0.62),
-                        .init(color: Color.glowBottom, location: 1)
-                    ],
-                    startPoint: .top, endPoint: .bottom
-                )
-                RadialGradient(colors: [Color.glowRose, Color.glowRose.opacity(0)],
-                               center: UnitPoint(x: 0, y: pinkY),
-                               startRadius: 0, endRadius: w * 0.75)
-                RadialGradient(colors: [Color.glowPlum, Color.glowPlum.opacity(0)],
-                               center: UnitPoint(x: 1, y: blueY),
-                               startRadius: 0, endRadius: w * 0.7)
+            if colorScheme == .dark {
+                darkGlow(w)
+            } else {
+                lightGlow(w)
             }
         }
         .environment(\.layoutDirection, .leftToRight)
         .ignoresSafeArea()
         .accessibilityHidden(true)
+    }
+
+    private func darkGlow(_ w: CGFloat) -> some View {
+        ZStack {
+            LinearGradient(
+                stops: [
+                    .init(color: Color.glowTop, location: 0),
+                    .init(color: Color.navy800, location: 0.45),
+                    .init(color: Color.navy800, location: 0.62),
+                    .init(color: Color.glowBottom, location: 1)
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+            RadialGradient(colors: [Color.glowRose, Color.glowRose.opacity(0)],
+                           center: UnitPoint(x: 0, y: pinkY),
+                           startRadius: 0, endRadius: w * 0.75)
+            RadialGradient(colors: [Color.glowPlum, Color.glowPlum.opacity(0)],
+                           center: UnitPoint(x: 1, y: blueY),
+                           startRadius: 0, endRadius: w * 0.7)
+        }
+    }
+
+    /// Light mode, measured from the light design: lavender top, coral glow on the left,
+    /// indigo glow on the right and a soft yellow glow at the bottom.
+    private func lightGlow(_ w: CGFloat) -> some View {
+        ZStack {
+            LinearGradient(
+                stops: [
+                    .init(color: Color.welcomeTop, location: 0),
+                    .init(color: Color.navy700, location: 0.5),
+                    .init(color: Color.welcomeBottom, location: 1)
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+            RadialGradient(colors: [Color.coral500.opacity(0.22), Color.coral500.opacity(0)],
+                           center: UnitPoint(x: 0, y: 0.31),
+                           startRadius: 0, endRadius: w * 0.7)
+            RadialGradient(colors: [Color.indigo400.opacity(0.23), Color.indigo400.opacity(0)],
+                           center: UnitPoint(x: 1, y: 0.68),
+                           startRadius: 0, endRadius: w * 0.74)
+            RadialGradient(colors: [Color.yellow500.opacity(0.1), Color.yellow500.opacity(0)],
+                           center: UnitPoint(x: 0.35, y: 0.93),
+                           startRadius: 0, endRadius: w * 0.55)
+        }
     }
 }
 
@@ -228,6 +266,6 @@ extension View {
         self
             .environment(\.layoutDirection, .rightToLeft)
             .environment(\.locale, Locale(identifier: "ar"))
-            .preferredColorScheme(.dark)
+            
     }
 }

@@ -200,5 +200,5 @@ extension DayProgress {
         }
     }
     .environment(\.layoutDirection, .rightToLeft)
-    .preferredColorScheme(.dark)
+   
 }

@@ -84,5 +84,5 @@ struct BadgeTile: View {
     }
     .background(SalisColors.navy800)
     .environment(\.layoutDirection, .rightToLeft)
-    .preferredColorScheme(.dark)
+    
 }

@@ -253,6 +253,7 @@ struct WelcomeView: View {
 
 struct PrayerView: View {
     let viewModel: OnboardingViewModel
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -268,11 +269,11 @@ struct PrayerView: View {
                             HStack(alignment: .center, spacing: 8) {
                                 Text(phrase.text)
                                     .font(AppFont.text(.title, .bold))
-                                    .foregroundStyle(Color.yellow500)
+                                    .foregroundStyle(colorScheme == .dark ? Color.yellow500 : Color(red: 143/255, green: 91/255, blue: 0))
                                 // Invisible right-to-left marks keep ﴿ ﴾ the right way round.
                                 Text(verbatim: "\u{200F}﴿\(phrase.ayah)﴾\u{200F}")
                                     .font(AppFont.text(.subheadline))
-                                    .foregroundStyle(Color.yellow600)
+                                    .foregroundStyle(colorScheme == .dark ? Color.yellow600 : Color(red: 143/255, green: 91/255, blue: 0).opacity(0.7))
                                     .accessibilityHidden(true)
                             }
                             .fixedSize(horizontal: false, vertical: true)
@@ -316,6 +317,7 @@ struct PrayerView: View {
 
 struct BeforeWeStartView: View {
     let viewModel: OnboardingViewModel
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
@@ -326,11 +328,11 @@ struct BeforeWeStartView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(L10n.BeforeWeStart.title)
                         .font(AppFont.text(.subheadline, .bold))
-                        .foregroundStyle(Color.yellow500)
+                        .foregroundStyle(colorScheme == .dark ? Color.yellow500 : Color(red: 143/255, green: 91/255, blue: 0))
                         .accessibilityAddTraits(.isHeader)
                     Text(L10n.BeforeWeStart.subtitle)
                         .font(AppFont.text(.subheadline, .bold))
-                        .foregroundStyle(Color.yellow500)
+                        .foregroundStyle(colorScheme == .dark ? Color.yellow500 : Color.indigo100)
                 }
                 .padding(.top, 21)
                 .padding(.horizontal, 30)
@@ -348,7 +350,7 @@ struct BeforeWeStartView: View {
                 }
                 .background(alignment: .leading) {
                     Rectangle()
-                        .fill(Color.indigo500)
+                        .fill(colorScheme == .dark ? Color.indigo500 : Color.glowTop)
                         .frame(width: 2)
                         .padding(.top, 47)
                         .padding(.bottom, 2)
@@ -397,6 +399,7 @@ private struct VerseRow: View {
     let showPhrase: Bool
     let showMeaning: Bool
     let reduceMotion: Bool
+    @Environment(\.colorScheme) private var colorScheme
 
     private let cardShape = RoundedRectangle(cornerRadius: 16, style: .continuous)
     private let markerShape = RoundedRectangle(cornerRadius: 7, style: .continuous)
@@ -406,7 +409,7 @@ private struct VerseRow: View {
             // 24 pt yellow rounded square with a dark ring
             markerShape
                 .fill(showPhrase ? Color.yellow500 : Color.navy700)
-                .overlay(markerShape.stroke(Color.navy800, lineWidth: 3))
+                .overlay(markerShape.stroke(colorScheme == .dark ? Color.navy800 : Color.glowTop, lineWidth: 3))
                 .frame(width: 24, height: 24)
                 .padding(.top, 35)
                 .accessibilityHidden(true)
@@ -414,7 +417,7 @@ private struct VerseRow: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(phrase.text)
                     .font(AppFont.text(.title2, .bold))
-                    .foregroundStyle(Color.yellow500)
+                    .foregroundStyle(colorScheme == .dark ? Color.yellow500 : Color(red: 143/255, green: 91/255, blue: 0))
                     .fixedSize(horizontal: false, vertical: true)
                     .opacity(showPhrase ? 1 : 0)
                     .offset(y: showPhrase || reduceMotion ? 0 : 8)
@@ -433,7 +436,7 @@ private struct VerseRow: View {
             .background(
                 cardShape
                     .fill(Color.cardSurface)
-                    .overlay(cardShape.stroke(Color.indigo500, lineWidth: 1))
+                    .overlay(cardShape.stroke(colorScheme == .dark ? Color.indigo500 : Color.glowTop, lineWidth: 1))
                     .opacity(showPhrase ? 1 : 0)
             )
         }
@@ -505,6 +508,7 @@ private struct GoalRow: View {
     let goal: Goal
     let isSelected: Bool
     let action: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     private let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
 
@@ -514,14 +518,14 @@ private struct GoalRow: View {
                 // Number badge
                 Text(verbatim: goal.position.arabicDigits)
                     .font(AppFont.text(.footnote, .bold))
-                    .foregroundStyle(Color.navy800)
+                    .foregroundStyle(colorScheme == .dark ? Color.navy800 : Color.indigo50)
                     .frame(width: 30, height: 30)
                     .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(goal.badgeColor))
                     .accessibilityHidden(true)
 
                 Text(goal.title)
                     .font(AppFont.text(.subheadline, isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? Color.textPrimary : Color.textSecondary)
+                    .foregroundStyle(isSelected || colorScheme == .light ? Color.textPrimary : Color.textSecondary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -534,7 +538,7 @@ private struct GoalRow: View {
             .frame(minHeight: 60)
             .background(shape.fill(Color.cardSurface))
             .overlay(
-                shape.strokeBorder(isSelected ? Color.coral500 : Color.indigo500,
+                shape.strokeBorder(isSelected ? Color.coral500 : (colorScheme == .dark ? Color.indigo500 : Color.glowTop),
                                    lineWidth: isSelected ? 1.5 : 1)
             )
             .contentShape(shape)
@@ -552,7 +556,7 @@ extension Goal {
         switch self {
         case .strategies: return Color.yellow500
         case .confidence: return Color.coral500
-        case .dailyConversations: return Color.indigo200
+        case .dailyConversations: return Color(red: 166/255, green: 162/255, blue: 236/255)
         case .professional: return Color.indigo300
         case .consistency: return Color.yellow100
         }

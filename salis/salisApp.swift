@@ -7,7 +7,6 @@ struct salisApp: App {
             ContentView()
                 .environment(\.layoutDirection, AppLanguage.layoutDirection)
                 .environment(\.locale, AppLanguage.locale)
-                .preferredColorScheme(.dark)
         }
     }
 }

@@ -87,12 +87,7 @@ private struct HillShape: Shape {
 
 // MARK: - Preview
 
-#Preview("Light") {
+#Preview {
     HomeBackground()
-        .preferredColorScheme(.light)
-}
-
-#Preview("Dark") {
-    HomeBackground()
-        .preferredColorScheme(.dark)
+       
 }
