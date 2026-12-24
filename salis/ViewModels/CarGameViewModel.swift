@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+
 @MainActor
 @Observable
 final class CarGameViewModel {
@@ -69,23 +70,29 @@ final class CarGameViewModel {
         pickSentences()
     }
 
+    var selectedSentenceID: String? = nil
+    var isSingleSentence: Bool { selectedSentenceID != nil }
+
     private func pickSentences() {
-        sentences = Array(GameSentence.pool.shuffled().prefix(CarTuning.sentencesPerGame))
+        if let id = selectedSentenceID, let one = GameSentence.pool.first(where: { $0.id == id }) {
+            sentences = [one]
+        } else {
+            sentences = Array(GameSentence.pool.shuffled().prefix(CarTuning.sentencesPerGame))
+        }
         sentenceIndex = 0
         layout = RoadLayout(phrases: sentences[0].phrases)
     }
 
     var reachedCount: Int { wordEnds.filter { $0 <= travelled + 0.5 }.count }
     var currentWordIndex: Int? { words.indices.contains(reachedCount) ? reachedCount : nil }
-    /// 0...1 over the whole game (all sentences)
+
     var progress: Double {
         guard sentenceCount > 0 else { return 0 }
         let within = total > 0 ? Double(travelled / total) : 0
         return min((Double(sentenceIndex) + within) / Double(sentenceCount), 1)
     }
+    var totalBumps: Int { sentences.reduce(0) { $0 + $1.phrases.count } }
     var isRunning: Bool { state != .idle && state != .finished }
-
-    // MARK: Control
 
     func startGame() async {
         guard !isRunning else { return }
@@ -134,6 +141,11 @@ final class CarGameViewModel {
         if state != .finished { state = .idle }
     }
 
+    func restart() async {
+        stop()
+        await startGame()
+    }
+
     private func reset() {
         detector.restart()
         pickSentences()
@@ -145,8 +157,6 @@ final class CarGameViewModel {
         speechStatus = ""; voicedAccum = 0; tokensEverArrived = false
         recognitionOn = false
     }
-
-    // MARK: Audio input
 
     private func handle(_ frame: FrameFeatures) {
         guard !isPaused else { return }
@@ -180,11 +190,6 @@ final class CarGameViewModel {
         }
     }
 
-    // MARK: Word checking (speech recognition)
-    // The speaker takes as long as needed. A word is accepted only when fully matched,
-    // and the last heard word waits until the speaker stops (so a partial word never counts).
-    //
-
     private func handleTokens(_ tokens: [String]) {
         guard !isPaused else { return }
         lastTokens = tokens
@@ -212,7 +217,6 @@ final class CarGameViewModel {
 
     private func accept(_ wordIndex: Int) {
         hint = nil
-        points += 10
         withAnimation(.easeInOut(duration: 0.6)) { travelled = wordEnds[wordIndex] }
     }
 
@@ -223,8 +227,6 @@ final class CarGameViewModel {
             withAnimation(.easeOut(duration: 0.25)) { travelled = wordEnds[i] }
         }
     }
-
-    // MARK: Strategy check after a bump
 
     private func evaluate(_ info: OnsetInfo) {
         awaitingOnset = false
@@ -239,8 +241,6 @@ final class CarGameViewModel {
         case (false, false): hint = "محاولة حلوة: نفَس، وصوت هادي يطلع معه"
         }
     }
-
-    // MARK: Game loop (30 fps)
 
     private func startLoop() {
         loopTask?.cancel()
@@ -293,7 +293,7 @@ final class CarGameViewModel {
                 breathProgress = 0
                 debugBreathTime = 0
                 consumed = lastTokens.count
-                hint = "مطب! خذ نفَس هادي 🌬️"
+                hint = nextBump == 0 ? "خذ نفَس قبل ما تبدأ الجملة 🌬️" : "مطب! خذ نفَس هادي 🌬️"
             } else if travelled >= total {
                 travelled = total
                 completeSentence()
@@ -328,16 +328,14 @@ final class CarGameViewModel {
         nextBump += 1
         breathProgress = 0
         awaitingOnset = true
-        points += 20
         consumed = lastTokens.count
         hint = "كمّل الجملة مباشرة مع النفَس، وابدأ الصوت بنعومة"
         state = .driving
         withAnimation(.easeInOut(duration: 0.8)) { travelled = target }
     }
 
-    // MARK: Sentences
-
     private func completeSentence() {
+        points += 1
         guard sentenceIndex + 1 < sentences.count else { finish(); return }
         state = .sentenceDone
         hint = "أحسنت! خلّصت الجملة \(sentenceIndex + 1) من \(sentences.count) 🎉"
