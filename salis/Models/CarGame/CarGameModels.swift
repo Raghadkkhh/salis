@@ -93,7 +93,8 @@ struct RoadLayout {
 
 struct StrategyInfo: Identifiable {
     let id = UUID()
-    let icon: String            // SF Symbol name
+    let assetName: String       // custom icon in Assets (used if it exists)
+    let icon: String            // SF Symbol fallback
     let title: LocalizedStringResource
     let detail: LocalizedStringResource
 }
@@ -110,15 +111,15 @@ enum CarGameIntroContent {
     static let sentencesCount = 3
 
     static let strategies: [StrategyInfo] = [
-        StrategyInfo(icon: "clock",
-                     title: "خذ وقتك",
-                     detail: "تمشي السيارة إذا قلت الكلمة كاملة."),
-        StrategyInfo(icon: "wind",
-                     title: "قف عند المطب",
-                     detail: "خذ نفس عميق وبصوت مسموع."),
-        StrategyInfo(icon: "waveform.path",
-                     title: "كمّل بلطف",
-                     detail: "ابدأ بعد النفس بصوت هادئ.")
+        StrategyInfo(assetName: "StrategyProlong", icon: "arrow.left.and.right",
+                     title: "إطالة الكلام",
+                     detail: "مدّ الأصوات برفق دون استعجال."),
+        StrategyInfo(assetName: "StrategyRate", icon: "speedometer",
+                     title: "التحكم في معدل الكلام",
+                     detail: "حافظ على وتيرة مناسبة لك."),
+        StrategyInfo(assetName: "StrategyVoicing", icon: "waveform.path",
+                     title: "التصويت المستمر",
+                     detail: "حافظ على تدفق الصوت بين الكلمات.")
     ]
 
     static let steps: [HowToStep] = [
