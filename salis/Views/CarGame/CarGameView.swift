@@ -13,6 +13,9 @@ struct CarGameView: View {
     var onExit: () -> Void = {}
 
     @State private var showExitAlert = false
+    #if DEBUG
+    @State private var showDebug = false
+    #endif
 
     var body: some View {
         ZStack {
@@ -30,17 +33,18 @@ struct CarGameView: View {
                 sentenceCard
                 Spacer()
                 statusCard
-                #if DEBUG
-                debugPanel
-                #endif
             }
             .padding(.horizontal, SalisSpacing.screenMargin)
             .padding(.bottom, SalisSpacing.md)
 
+            #if DEBUG
+            debugOverlay
+            #endif
+
             if viewModel.isPaused { pauseOverlay }
         }
         .task {
-            // Previews have no microphone: run the test mode (debug panel buttons) instead
+            // Previews have no microphone: run the test mode (debug buttons) instead
             if ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1" {
                 #if DEBUG
                 viewModel.debugStart()
@@ -88,7 +92,8 @@ struct CarGameView: View {
             .foregroundStyle(Color("Yellow500"))
             .padding(.horizontal, SalisSpacing.sm)
             .frame(minHeight: SalisSize.iconButton)
-            .background(Color("CardSurface"), in: Capsule())
+            .background(Color("Indigo500").opacity(0.45), in: Capsule())
+            .overlay(Capsule().stroke(Color("Indigo500"), lineWidth: SalisBorder.regular))
             .accessibilityElement(children: .combine)
             .accessibilityLabel("النقاط \(viewModel.points)")
         }
@@ -112,14 +117,17 @@ struct CarGameView: View {
         VStack(alignment: .leading, spacing: SalisSpacing.xs) {
             Text("الجملة \(viewModel.sentenceIndex + 1) من \(viewModel.sentenceCount)")
                 .font(SalisFont.caption)
-                .foregroundStyle(Color("Indigo200"))
+                .foregroundStyle(Color("Indigo50"))
             Text(sentence)
-                .font(.system(.title, weight: .bold))
+                .font(.system(.title2, weight: .bold))
                 .lineSpacing(6)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            Text("انطق كل كلمة كاملة، وخذ وقتك.")
+                .font(.system(.caption2))
+                .foregroundStyle(Color("Indigo200"))
         }
         .padding(SalisSpacing.cardPadding)
-        .background(Color("GlowBottom").opacity(0.92), in: RoundedRectangle(cornerRadius: SalisRadius.card))
+        .background(Color("GlowBottom"), in: RoundedRectangle(cornerRadius: SalisRadius.card))
         .overlay(
             RoundedRectangle(cornerRadius: SalisRadius.card)
                 .stroke(Color("Indigo500"), lineWidth: SalisBorder.regular)
@@ -137,9 +145,9 @@ struct CarGameView: View {
         for (i, word) in viewModel.words.enumerated() {
             var part = AttributedString(word + " ")
             if i < reached {
-                part.foregroundColor = Color("Coral500")       // reached
+                part.foregroundColor = Color("Coral500")        // reached
             } else if i == reached && driving {
-                part.foregroundColor = Color("Indigo50")       // current word
+                part.foregroundColor = Color("Indigo50")        // current word
                 part.underlineStyle = .single
             } else {
                 part.foregroundColor = upcoming
@@ -170,12 +178,17 @@ struct CarGameView: View {
         HStack(spacing: SalisSpacing.md) {
             VStack(alignment: .leading, spacing: SalisSpacing.xxs) {
                 Text(statusTitle)
-                    .font(SalisFont.subtitle)
+                    .font(SalisFont.secondary.weight(.semibold))
                     .foregroundStyle(Color("Indigo50"))
                 Text(viewModel.message ?? viewModel.hint ?? " ")
-                    .font(SalisFont.secondary)
-                    .foregroundStyle(viewModel.message == nil ? Color("Indigo200") : Color("Coral400"))
+                    .font(SalisFont.caption)
+                    .foregroundStyle(viewModel.message == nil ? Color("Indigo100") : Color("Coral400"))
                     .fixedSize(horizontal: false, vertical: true)
+                if viewModel.isRunning {
+                    Text("الميكروفون نشط")
+                        .font(.system(.caption2))
+                        .foregroundStyle(Color("Indigo200"))
+                }
             }
             Spacer(minLength: 0)
             StatusGauge(progress: viewModel.breathProgress,
@@ -184,7 +197,7 @@ struct CarGameView: View {
         }
         .padding(SalisSpacing.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color("GlowBottom").opacity(0.92), in: RoundedRectangle(cornerRadius: SalisRadius.card))
+        .background(Color("GlowBottom"), in: RoundedRectangle(cornerRadius: SalisRadius.card))
         .overlay(
             RoundedRectangle(cornerRadius: SalisRadius.card)
                 .stroke(Color("Indigo500"), lineWidth: SalisBorder.regular)
@@ -224,38 +237,49 @@ struct CarGameView: View {
         }
     }
 
-    // MARK: - Debug panel (only in debug builds, for tuning)
+    // MARK: - Debug (debug builds only): small bug button opens the tuning panel
 
     #if DEBUG
+    private var debugOverlay: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { showDebug.toggle() } label: {
+                Image(systemName: "ladybug")
+                    .padding(8)
+                    .background(Color.black.opacity(0.6), in: Circle())
+                    .foregroundStyle(Color("Indigo200"))
+            }
+            if showDebug { debugPanel }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .padding(.horizontal, 8)
+        .padding(.bottom, 170)
+    }
+
     private var debugPanel: some View {
         let vm = viewModel
-        return DisclosureGroup("تشخيص") {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(vm.classText) · مستوى \(Int(vm.liveDB)) · دورية \(String(format: "%.2f", vm.periodicity)) · ضوضاء \(Int(vm.floorDB)) · هواء +\(Int(vm.hiMargin))")
-                    .font(.caption2.monospacedDigit())
-                if vm.recognitionOn {
-                    Text("سمعت: \(vm.heard.isEmpty ? "…" : vm.heard)").font(.caption2)
-                    Text("حالة التعرف: \(vm.speechStatus)").font(.caption2)
-                }
-                HStack {
-                    Button("بدون مايك") { vm.debugStart() }
-                    Text("أتكلم (اضغط)")
-                        .padding(8).background(Color.blue.opacity(0.3), in: Capsule())
-                        .onLongPressGesture(minimumDuration: 0, maximumDistance: 200, perform: {},
-                                            onPressingChanged: { vm.debugHold = $0 })
-                    Text("أتنفس (اضغط)")
-                        .padding(8).background(Color.cyan.opacity(0.3), in: Capsule())
-                        .onLongPressGesture(minimumDuration: 0, maximumDistance: 200, perform: {},
-                                            onPressingChanged: { vm.debugBreath = $0 })
-                }
-                .font(.caption)
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("\(vm.classText) · مستوى \(Int(vm.liveDB)) · دورية \(String(format: "%.2f", vm.periodicity)) · ضوضاء \(Int(vm.floorDB)) · هواء +\(Int(vm.hiMargin))")
+                .font(.caption2.monospacedDigit())
+            if vm.recognitionOn {
+                Text("سمعت: \(vm.heard.isEmpty ? "…" : vm.heard)").font(.caption2)
+                Text("حالة التعرف: \(vm.speechStatus)").font(.caption2)
             }
+            HStack {
+                Button("بدون مايك") { vm.debugStart() }
+                Text("أتكلم (اضغط)")
+                    .padding(8).background(Color.blue.opacity(0.3), in: Capsule())
+                    .onLongPressGesture(minimumDuration: 0, maximumDistance: 200, perform: {},
+                                        onPressingChanged: { vm.debugHold = $0 })
+                Text("أتنفس (اضغط)")
+                    .padding(8).background(Color.cyan.opacity(0.3), in: Capsule())
+                    .onLongPressGesture(minimumDuration: 0, maximumDistance: 200, perform: {},
+                                        onPressingChanged: { vm.debugBreath = $0 })
+            }
+            .font(.caption)
         }
-        .font(.caption)
-        .tint(Color("Indigo200"))
-        .foregroundStyle(Color("Indigo200"))
+        .foregroundStyle(Color("Indigo50"))
         .padding(SalisSpacing.xs)
-        .background(Color.black.opacity(0.5), in: RoundedRectangle(cornerRadius: SalisRadius.badge))
+        .background(Color.black.opacity(0.75), in: RoundedRectangle(cornerRadius: SalisRadius.badge))
     }
     #endif
 }
@@ -284,7 +308,7 @@ private struct ProgressTrack: View {
     }
 }
 
-/// Ring: fills while the player breathes at a bump; otherwise shows a mic
+// Ring: fills while the player breathes at a bump; otherwise shows a mic
 private struct StatusGauge: View {
     let progress: Double
     let isBreath: Bool
@@ -301,7 +325,7 @@ private struct StatusGauge: View {
                 .font(.system(size: SalisIcon.regular))
                 .foregroundStyle(isSpeaking || isBreath ? Color("Yellow500") : Color("Indigo200"))
         }
-        .frame(width: 56, height: 56)
+        .frame(width: 52, height: 52)
         .accessibilityHidden(true)
     }
 }
@@ -329,47 +353,39 @@ private struct PlayRoadView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let h = geo.size.height
-            let horizon = h * 0.34
-            let carY = h * 0.62
+            let horizon = h * 0.41
+            let carY = h * 0.77
             let cx = w / 2
-            let roadHalfAtCar = w * 0.26
-
+            let roadHalfAtCar = w * 0.36
             let bottomScale = (h - horizon) / (carY - horizon)
+            let wavesTop = horizon - h * 0.035
 
             ZStack {
                 Color("GameBlack")
 
+                // Sun with a soft halo, partly behind the hills
+                Circle()
+                    .fill(Color.white.opacity(0.06))
+                    .frame(width: w * 0.34, height: w * 0.34)
+                    .position(x: w * 0.70, y: horizon - w * 0.01)
                 Circle()
                     .fill(Color("Yellow500"))
-                    .frame(width: w * 0.17, height: w * 0.17)
-                    .position(x: w * 0.25, y: horizon - w * 0.04)
+                    .frame(width: w * 0.24, height: w * 0.24)
+                    .position(x: w * 0.70, y: horizon - w * 0.01)
 
-                HillsShape()
-                    .fill(Color("GlowTop"))
-                    .frame(height: h * 0.14)
-                    .position(x: cx, y: horizon - h * 0.07)
+                // Three stacked waves: light, dark, then black like the road
+                wave(color: Color("Indigo500"), top: wavesTop, w: w, h: h)
+                wave(color: Color("GlowTop"), top: wavesTop + h * 0.03, w: w, h: h)
+                wave(color: Color("GameBlack"), top: wavesTop + h * 0.065, w: w, h: h)
 
-                // Ground and road
-                Rectangle()
-                    .fill(Color("Indigo500"))
-                    .frame(height: h - horizon)
-                    .position(x: cx, y: horizon + (h - horizon) / 2)
-
-                Path { p in
-                    p.move(to: CGPoint(x: cx, y: horizon))
-                    p.addLine(to: CGPoint(x: cx + roadHalfAtCar * bottomScale, y: h))
-                    p.addLine(to: CGPoint(x: cx - roadHalfAtCar * bottomScale, y: h))
-                    p.closeSubpath()
-                }
-                .fill(Color("GameBlack"))
-
+                // Road edges
                 Path { p in
                     p.move(to: CGPoint(x: cx, y: horizon))
                     p.addLine(to: CGPoint(x: cx + roadHalfAtCar * bottomScale, y: h))
                     p.move(to: CGPoint(x: cx, y: horizon))
                     p.addLine(to: CGPoint(x: cx - roadHalfAtCar * bottomScale, y: h))
                 }
-                .stroke(Color("Yellow500").opacity(0.8), lineWidth: 2)
+                .stroke(Color("Yellow500").opacity(0.85), lineWidth: 2)
 
                 // Center dashes
                 ForEach(0..<70, id: \.self) { k in
@@ -377,7 +393,7 @@ private struct PlayRoadView: View {
                     let s = scale(d)
                     Capsule()
                         .fill(.white.opacity(0.85))
-                        .frame(width: 7 * s, height: 30 * s)
+                        .frame(width: 4 * s, height: 34 * s)
                         .position(x: cx, y: screenY(s, horizon, carY))
                         .opacity(d > -focal * 0.5 && d < 1400 ? 1 : 0)
                 }
@@ -386,7 +402,7 @@ private struct PlayRoadView: View {
                 ForEach(Array(bumps.enumerated()), id: \.offset) { i, pos in
                     let d = pos - travelled + noseOffset
                     let s = scale(d)
-                    BumpBand(width: roadHalfAtCar * 2 * s * 0.9, height: 34 * s,
+                    BumpBand(width: roadHalfAtCar * 2 * s * 0.92, height: 18 * s,
                              active: atBump && i == nextBump,
                              breath: i == nextBump ? breath : 0)
                         .position(x: cx, y: screenY(s, horizon, carY))
@@ -398,7 +414,31 @@ private struct PlayRoadView: View {
                     .position(x: cx, y: carY)
             }
         }
+        .environment(\.layoutDirection, .leftToRight)   // fixed left/right positions
         .accessibilityHidden(true)
+    }
+
+    // A wide valley: high at both screen edges, lowest at the road
+    private func wave(color: Color, top: CGFloat, w: CGFloat, h: CGFloat) -> some View {
+        ValleyShape(depth: h * 0.035)
+            .fill(color)
+            .frame(width: w, height: h - top)
+            .position(x: w / 2, y: top + (h - top) / 2)
+    }
+}
+
+private struct ValleyShape: Shape {
+    let depth: CGFloat
+
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.minY))
+        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY),
+                       control: CGPoint(x: r.midX, y: r.minY + depth * 2))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+        p.closeSubpath()
+        return p
     }
 }
 
@@ -410,13 +450,15 @@ private struct BumpBand: View {
 
     var body: some View {
         ZStack {
+            // Wide yellow blocks separated by thin purple ones, like the design
             HStack(spacing: 0) {
-                ForEach(0..<10, id: \.self) { i in
-                    Rectangle().fill(i.isMultiple(of: 2) ? Color("Yellow500") : Color("GameBlack"))
+                ForEach(0..<19, id: \.self) { i in
+                    Rectangle()
+                        .fill(i.isMultiple(of: 2) ? Color("Yellow500") : Color("Indigo500"))
+                        .frame(width: max(width, 1) * (i.isMultiple(of: 2) ? 0.072 : 0.03))
                 }
             }
-            .frame(width: max(width, 1), height: max(height, 1))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .frame(height: max(height, 1))
 
             if active {
                 Circle()
