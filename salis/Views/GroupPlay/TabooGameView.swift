@@ -23,7 +23,10 @@ struct TabooGameView: View {
          totalSeconds: Int = 180,
          onFinish: @escaping (TabooSessionResult) -> Void = { _ in }) {
         self._players = State(initialValue: players)
-        self._turnIndex = State(initialValue: players.indices.randomElement() ?? 0)
+        let first = players.indices.randomElement() ?? 0
+        self._turnIndex = State(initialValue: first)
+        // The game opens with "دورك!" / "الدور على …" for whoever was picked first
+        self._handoff = State(initialValue: players.isEmpty ? nil : players[first])
         self.totalSeconds = totalSeconds
         self.onFinish = onFinish
     }
@@ -49,6 +52,8 @@ struct TabooGameView: View {
     @State private var showGameOver = false
     /// Words I guessed in earlier games of this session (before "نلعب مرة ثانية").
     @State private var myEarlierWords = 0
+    /// For now one other player has their mic off, to show the badge. Game Center will send the real ones.
+    @State private var mutedIDs: Set<UUID> = []
 
     private var meIndex: Int { players.firstIndex(where: \.isMe) ?? 0 }
 
@@ -66,7 +71,8 @@ struct TabooGameView: View {
                         points[player.id, default: 0] += 1
                         turnWords += 1
                     },
-                    onTimeUp: endTurn
+                    onTimeUp: endTurn,
+                    mutedIDs: mutedIDs
                 )
                 .id(turnNumber)
                 .transition(.opacity)
@@ -78,7 +84,8 @@ struct TabooGameView: View {
                     latestGuess: latestGuess,
                     totalSeconds: totalSeconds,
                     onExit: finish,
-                    onTimeUp: endTurn
+                    onTimeUp: endTurn,
+                    mutedIDs: mutedIDs
                 )
                 .id(turnNumber)
                 .transition(.opacity)
@@ -107,12 +114,16 @@ struct TabooGameView: View {
             }
         }
         .task(id: turnNumber) { await pretendGuesses() }
+        .task { await showFirstTurn() }
+        .onAppear {
+            if let someone = players.filter({ !$0.isMe }).randomElement() { mutedIDs = [someone.id] }
+        }
     }
 
     /// For now: while someone else explains, a player guesses right every 6 seconds
     /// (me first, so I can see "+١ لك"). Game Center will send the real guesses.
     private func pretendGuesses() async {
-        guard turnIndex != meIndex else { return }
+        guard turnNumber > 0, turnIndex != meIndex else { return }
         var guessers = players.indices.filter { $0 != turnIndex }
         if let mine = guessers.firstIndex(of: meIndex) { guessers.insert(guessers.remove(at: mine), at: 0) }
         var elapsed = 0, k = 0
@@ -162,6 +173,16 @@ struct TabooGameView: View {
                 return
             }
             withAnimation(.easeOut(duration: 0.25)) { breakAfter = explainer }
+        }
+    }
+
+    /// The first popup: 2 seconds, then the first turn (and its timer) starts.
+    private func showFirstTurn() async {
+        guard turnNumber == 0, handoff != nil else { return }
+        try? await Task.sleep(for: .seconds(2))
+        withAnimation(.easeInOut(duration: 0.4)) {
+            turnNumber = 1
+            handoff = nil
         }
     }
 

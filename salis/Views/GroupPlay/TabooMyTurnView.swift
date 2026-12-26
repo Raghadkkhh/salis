@@ -32,6 +32,8 @@ struct TabooMyTurnView: View {
     /// Called when I pick the player who guessed the word.
     var onGuessed: (LobbyPlayer, TabooWord) -> Void
     var onTimeUp: () -> Void
+    /// Players who turned their mic off (a small badge on their picture).
+    var mutedIDs: Set<UUID>
 
     init(players: [LobbyPlayer] = [
         LobbyPlayer(name: "ريم", isMe: true, isReady: true, avatar: .girlLongHair),
@@ -50,7 +52,8 @@ struct TabooMyTurnView: View {
          totalSeconds: Int = 180,
          onExit: @escaping () -> Void = {},
          onGuessed: @escaping (LobbyPlayer, TabooWord) -> Void = { _, _ in },
-         onTimeUp: @escaping () -> Void = {}) {
+         onTimeUp: @escaping () -> Void = {},
+         mutedIDs: Set<UUID> = []) {
         self.players = players
         self.words = words
         self.startScore = startScore
@@ -58,6 +61,7 @@ struct TabooMyTurnView: View {
         self.onExit = onExit
         self.onGuessed = onGuessed
         self.onTimeUp = onTimeUp
+        self.mutedIDs = mutedIDs
     }
 
     @State private var secondsLeft = 180
@@ -171,6 +175,11 @@ struct TabooMyTurnView: View {
                                     .id(burst)
                             }
                         }
+                        .overlay(alignment: .bottomTrailing) {
+                            if isMuted(player) {
+                                MicOffBadge().offset(x: 4, y: 4)
+                            }
+                        }
                         .environment(\.layoutDirection, .leftToRight)
                     Text(player.name)
                         .font(GroupTheme.caption)
@@ -183,6 +192,7 @@ struct TabooMyTurnView: View {
                 .accessibilityLabel(player.isMe
                                     ? "\(player.name)، يشرح الحين"
                                     : "\(player.name)، \(points[player.id] ?? 0) نقاط")
+                .accessibilityValue(mutedIDs.contains(player.id) ? "المايك مقفل" : "")
             }
         }
     }
@@ -303,6 +313,11 @@ struct TabooMyTurnView: View {
 
     private var bottomBar: some View {
         VStack(spacing: GroupTheme.gutter) {
+            if !isMicOn && !isTimeUp {
+                micOffWarning
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+
             Button(action: nextWord) {
                 Text("غيّر الكلمة")
                     .font(GroupTheme.buttonFont)
@@ -317,6 +332,28 @@ struct TabooMyTurnView: View {
             micButton
         }
         .padding(.top, 8)
+    }
+
+    private func isMuted(_ player: LobbyPlayer) -> Bool {
+        player.isMe ? !isMicOn : mutedIDs.contains(player.id)
+    }
+
+    /// When it's my turn and my mic is off, nobody hears me: say so (tap = turn it on).
+    private var micOffWarning: some View {
+        Button { Task { await micTapped() } } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "mic.slash.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("مايكك مقفل، شغّله عشان يسمعونك")
+                    .font(GroupTheme.caption.weight(.semibold))
+            }
+            .foregroundStyle(GroupTheme.buttonText)
+            .padding(.horizontal, 16)
+            .frame(height: 36)
+            .background(GroupTheme.highlight, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("يشغّل المايك")
     }
 
     private var micButton: some View {
@@ -418,6 +455,20 @@ struct TabooMyTurnView: View {
         pendingGuess?.cancel()
         selectedID = nil
         onTimeUp()   // the game shows "وقت النقاش" next, then a random player explains
+    }
+}
+
+// MARK: - Mic off badge (same as the Diwaniya)
+
+/// Small mic-slash circle on the picture of someone whose mic is off.
+struct MicOffBadge: View {
+    var body: some View {
+        Image(systemName: "mic.slash.fill")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(GroupTheme.text)
+            .frame(width: 20, height: 20)
+            .background(GroupTheme.background, in: Circle())
+            .accessibilityHidden(true)
     }
 }
 

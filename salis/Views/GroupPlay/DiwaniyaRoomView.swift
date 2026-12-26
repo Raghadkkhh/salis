@@ -38,8 +38,8 @@ struct DiwaniyaRoomView: View {
     @State private var topicsOn = false
     @State private var category: DiwaniyaCategory = .work
     @State private var topicIndex = 0
-    /// Who turned on "دور سالفة". Only they can pick topics or turn it off;
-    /// everyone else sees what they picked.
+    /// Who turned on "دور سالفة" for everyone. Anyone can pick topics, and anyone can
+    /// turn it off on their own phone only (it stays on for the rest).
     @State private var topicOwner: LobbyPlayer?
     /// Who picked the topic on screen now (anyone can press "غيّر السالفة").
     @State private var topicChooser: LobbyPlayer?
@@ -216,7 +216,7 @@ struct DiwaniyaRoomView: View {
 
     private var topicSubtitle: String {
         guard let owner = topicOwner, !owner.isMe else { return "موضوع يطلع للكل ويسولفون فيه" }
-        let rest = owner.say("شغّلته، وهي تختار السالفة", "شغّله، وهو يختار السالفة")
+        let rest = owner.say("شغّلته للكل، وتقدر تطفيه عندك", "شغّله للكل، وتقدر تطفيه عندك")
         return "\(owner.name) \(rest)"
     }
 
@@ -481,13 +481,26 @@ private struct SwitchShape: View {
             Capsule()
                 .fill(isOn ? GroupTheme.indigo : GroupTheme.background)
                 .overlay(Capsule().strokeBorder(isOn ? .clear : GroupTheme.border, lineWidth: 1))
-            Circle().fill(GroupTheme.text)
-                .frame(width: 24, height: 24)
-                .offset(x: isOn ? -10 : 10)
+            // Knob placed by order in a left-to-right row, so it is always where we want it
+            HStack(spacing: 0) {
+                if isOn {
+                    knob
+                    Spacer(minLength: 0)
+                } else {
+                    Spacer(minLength: 0)
+                    knob
+                }
+            }
+            .padding(4)
         }
         .frame(width: 52, height: 32)
         .environment(\.layoutDirection, .leftToRight)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isOn)
+    }
+
+    private var knob: some View {
+        Circle().fill(GroupTheme.text)
+            .frame(width: 24, height: 24)
     }
 }
 

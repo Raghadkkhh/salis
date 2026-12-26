@@ -31,6 +31,8 @@ struct TabooOthersTurnView: View {
 
     var onExit: () -> Void
     var onTimeUp: () -> Void
+    /// Players who turned their mic off (a small badge on their picture).
+    var mutedIDs: Set<UUID>
 
     init(players: [LobbyPlayer],
          explainerIndex: Int,
@@ -38,7 +40,8 @@ struct TabooOthersTurnView: View {
          latestGuess: TabooGuess? = nil,
          totalSeconds: Int = 180,
          onExit: @escaping () -> Void = {},
-         onTimeUp: @escaping () -> Void = {}) {
+         onTimeUp: @escaping () -> Void = {},
+         mutedIDs: Set<UUID> = []) {
         self.players = players
         self.explainerIndex = explainerIndex
         self.points = points
@@ -46,6 +49,7 @@ struct TabooOthersTurnView: View {
         self.totalSeconds = totalSeconds
         self.onExit = onExit
         self.onTimeUp = onTimeUp
+        self.mutedIDs = mutedIDs
     }
 
     @State private var secondsLeft = 180
@@ -181,6 +185,11 @@ struct TabooOthersTurnView: View {
                                 PlusOneBurst().id(burst)
                             }
                         }
+                        .overlay(alignment: .bottomTrailing) {
+                            if isMuted(player) {
+                                MicOffBadge().offset(x: 4, y: 4)
+                            }
+                        }
                         .environment(\.layoutDirection, .leftToRight)
                     Text(player.isMe ? "\(player.name) (أنت)" : player.name)
                         .font(GroupTheme.caption)
@@ -191,8 +200,13 @@ struct TabooOthersTurnView: View {
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(isExplaining ? "\(player.name)، يشرح الحين" : player.name)
+                .accessibilityValue(mutedIDs.contains(player.id) ? "المايك مقفل" : "")
             }
         }
+    }
+
+    private func isMuted(_ player: LobbyPlayer) -> Bool {
+        player.isMe ? !isMicOn : mutedIDs.contains(player.id)
     }
 
     // MARK: Face-down card (the word is hidden from me)
