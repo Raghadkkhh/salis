@@ -17,10 +17,15 @@ struct DiwaniyaRoomView: View {
     var players: [LobbyPlayer]
     /// Called when I leave (after the exit dialog). Gives the session for 11-D.
     var onExit: (TabooSessionResult) -> Void
+    /// Previews only: the name of another player who turns on "دور سالفة" and then
+    /// changes the topic, so we can see what this phone shows when someone else does it.
+    var demoTopicBy: String?
 
     init(players: [LobbyPlayer] = DiwaniyaRoomView.samplePlayers(),
+         demoTopicBy: String? = nil,
          onExit: @escaping (TabooSessionResult) -> Void = { _ in }) {
         self.players = players
+        self.demoTopicBy = demoTopicBy
         self.onExit = onExit
     }
 
@@ -33,6 +38,11 @@ struct DiwaniyaRoomView: View {
     @State private var topicsOn = false
     @State private var category: DiwaniyaCategory = .work
     @State private var topicIndex = 0
+    /// Who turned on "دور سالفة". Only they can pick topics or turn it off;
+    /// everyone else sees what they picked.
+    @State private var topicOwner: LobbyPlayer?
+    /// Who picked the topic on screen now (anyone can press "غيّر السالفة").
+    @State private var topicChooser: LobbyPlayer?
     @State private var showExitDialog = false
     /// A short note for everyone, e.g. "سالفة جديدة من ريم". Shown for 3 seconds.
     @State private var notice: String?
@@ -40,6 +50,9 @@ struct DiwaniyaRoomView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var me: LobbyPlayer? { players.first(where: \.isMe) }
+
+    /// "دور سالفة" is on and someone else started it (used by the pretend room).
+    private var isLocked: Bool { topicsOn && !(topicOwner?.isMe ?? true) }
 
     var body: some View {
         ZStack {
@@ -50,33 +63,26 @@ struct DiwaniyaRoomView: View {
                     .padding(.horizontal, GroupTheme.margin)
                     .padding(.top, 8)
 
+                // The layout never moves: the circle keeps its size and the topic
+                // area keeps its space, whether "دور سالفة" is on or off.
                 circle
-                    .frame(height: topicsOn ? 260 : 380)
-                    .padding(.top, topicsOn ? 4 : 24)
+                    .frame(height: 240)
+                    .padding(.bottom, 4)
 
                 VStack(spacing: GroupTheme.gutter) {
-                    if let notice {
-                        noticeBanner(notice)
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                    }
+                    noticeSlot
                     topicToggleCard
-                    if topicsOn {
-                        DiwaniyaTopicView(category: $category, topicIndex: $topicIndex, onChange: show)
-                    } else {
-                        Text("فعّلوه لو تبون موضوع تبدون فيه")
-                            .font(GroupTheme.caption)
-                            .foregroundStyle(GroupTheme.textSecondary)
-                            .padding(.top, 8)
-                    }
+                    topicArea
                 }
                 .padding(.horizontal, GroupTheme.margin)
 
-                Spacer(minLength: GroupTheme.gutter)
+                Spacer(minLength: 0)
 
                 GroupMicButton(isOn: $isMicOn, size: 72, isLarge: true)
-                    .padding(.bottom, 24)
+                    .padding(.top, 8)
+                    .padding(.bottom, 12)
             }
-            .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85), value: topicsOn)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: topicsOn)
 
             if showExitDialog {
                 DiwaniyaExitAlert(
@@ -98,6 +104,7 @@ struct DiwaniyaRoomView: View {
             }
         }
         .task { await pretendTalking() }
+        .task { await otherPlayerUsesTopics() }
     }
 
     // MARK: Header: exit + title
@@ -120,8 +127,8 @@ struct DiwaniyaRoomView: View {
 
     private var circle: some View {
         GeometryReader { geo in
-            let size = topicsOn ? 40.0 : 56.0
-            let radius = min(geo.size.width, geo.size.height) / 2 - (topicsOn ? 40 : 60)
+            let size: CGFloat = 44
+            let radius: CGFloat = min(geo.size.width, geo.size.height) / 2 - 44
             let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
 
             ZStack {
@@ -131,15 +138,13 @@ struct DiwaniyaRoomView: View {
                     .position(center)
 
                 Campfire()
-                    .scaleEffect(topicsOn ? 0.75 : 1)
+                    .scaleEffect(0.8)
                     .position(center)
 
                 ForEach(Array(players.prefix(6).enumerated()), id: \.element.id) { i, player in
                     // Seat 0 at the top, then clockwise
-                    let angle = (-90.0 + Double(i) * 60.0) * .pi / 180
                     seat(player, size: size)
-                        .position(x: center.x + radius * cos(angle),
-                                  y: center.y + radius * sin(angle) + 8)
+                        .position(seatPoint(i, center: center, radius: radius))
                 }
             }
         }
@@ -147,36 +152,21 @@ struct DiwaniyaRoomView: View {
         .environment(\.layoutDirection, .leftToRight)
     }
 
+    private func seatPoint(_ i: Int, center: CGPoint, radius: CGFloat) -> CGPoint {
+        let angle: Double = (-90.0 + Double(i) * 60.0) * .pi / 180
+        let x: CGFloat = center.x + radius * CGFloat(cos(angle))
+        let y: CGFloat = center.y + radius * CGFloat(sin(angle))
+        return CGPoint(x: x, y: y)
+    }
+
     private func seat(_ player: LobbyPlayer, size: CGFloat) -> some View {
         let talking = speakingIDs.contains(player.id)
         let muted = mutedIDs.contains(player.id)
-
-        return VStack(spacing: 4) {
-            PlayerAvatar(avatar: player.avatar, size: size)
-                .padding(talking ? 4 : 0)
-                .overlay(Circle().strokeBorder(GroupTheme.button, lineWidth: talking ? 4 : 0))
-                .overlay(alignment: .bottomLeading) {
-                    if muted {
-                        Image(systemName: "mic.slash.fill")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(GroupTheme.text)
-                            .frame(width: 20, height: 20)
-                            .background(GroupTheme.background, in: Circle())
-                            .offset(x: -4, y: 2)
-                    }
-                }
-                .scaleEffect(talking && !reduceMotion ? 1.04 : 1)
-                .animation(.easeInOut(duration: 0.3), value: talking)
-
-            Text(player.isMe ? "\(player.name) (أنت)" : player.name)
-                .font(GroupTheme.caption)
-                .foregroundStyle(talking ? GroupTheme.button : GroupTheme.textOnCard)
-                .lineLimit(1)
-                .fixedSize()
-                .environment(\.layoutDirection, .rightToLeft)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(seatLabel(player, talking: talking, muted: muted))
+        let label = seatLabel(player, talking: talking, muted: muted)
+        return DiwaniyaSeat(player: player, size: size, talking: talking, muted: muted,
+                            reduceMotion: reduceMotion)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
     }
 
     private func seatLabel(_ p: LobbyPlayer, talking: Bool, muted: Bool) -> String {
@@ -189,41 +179,79 @@ struct DiwaniyaRoomView: View {
     // MARK: "دور سالفة" on / off
 
     private var topicToggleCard: some View {
-        Button {
-            topicsOn.toggle()
-            // Everyone sees the same thing (Game Center will send it to the others)
-            show(topicsOn ? "شغّلت دور سالفة للكل" : "طفّيت دور سالفة للكل")
-        } label: {
-            HStack(spacing: GroupTheme.gutter) {
-                TopicPieIcon()
-                    .frame(width: 16, height: 16)
-                    .frame(width: 32, height: 32)
-                    .background(GroupTheme.modal, in: Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("دور سالفة")
-                        .font(GroupTheme.body.weight(.semibold))
-                        .foregroundStyle(GroupTheme.text)
-                    Text("موضوع يطلع للكل ويسولفون فيه")
-                        .font(GroupTheme.caption)
-                        .foregroundStyle(GroupTheme.textSecondary)
-                }
-                Spacer(minLength: 0)
-                SwitchShape(isOn: topicsOn)
-            }
-            .padding(.horizontal, GroupTheme.padding)
-            .frame(height: 64)
-            .background(GroupTheme.card, in: .rect(cornerRadius: GroupTheme.radiusCard))
-            .overlay(
-                RoundedRectangle(cornerRadius: GroupTheme.radiusCard)
-                    .strokeBorder(GroupTheme.border, lineWidth: GroupTheme.borderWidth)
-            )
+        Button(action: toggleTopics) {
+            DiwaniyaTopicToggleRow(isOn: topicsOn, subtitle: topicSubtitle)
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.selection, trigger: topicsOn)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("دور سالفة، موضوع يطلع للكل ويسولفون فيه")
+        .accessibilityLabel("دور سالفة، \(topicSubtitle)")
         .accessibilityValue(topicsOn ? "شغال" : "مطفي")
         .accessibilityAddTraits(.isToggle)
+    }
+
+    /// Turning it on starts it for everyone (if nobody has). Turning it off hides it
+    /// on my phone only: it stays on for everyone else.
+    private func toggleTopics() {
+        if topicsOn {
+            topicsOn = false
+            show("طفّيته عندك بس، باقي شغال عند الكل")
+        } else if topicOwner == nil {
+            topicsOn = true
+            topicOwner = me
+            topicChooser = me
+            show("شغّلت دور سالفة للكل")
+        } else {
+            topicsOn = true
+            show("رجّعت دور سالفة عندك")
+        }
+    }
+
+    /// "اختارتها ريم" on the topic card, only on other people's phones.
+    private var chosenByText: String? {
+        guard let chooser = topicChooser, !chooser.isMe else { return nil }
+        let verb = chooser.say("اختارتها", "اختارها")
+        return "\(verb) \(chooser.name)"
+    }
+
+    private var topicSubtitle: String {
+        guard let owner = topicOwner, !owner.isMe else { return "موضوع يطلع للكل ويسولفون فيه" }
+        let rest = owner.say("شغّلته، وهي تختار السالفة", "شغّله، وهو يختار السالفة")
+        return "\(owner.name) \(rest)"
+    }
+
+    // MARK: Fixed slots (so nothing jumps)
+
+    /// Always 36 high: the yellow note shows here for 3 seconds.
+    private var noticeSlot: some View {
+        ZStack {
+            if let notice {
+                noticeBanner(notice)
+                    .transition(.opacity)
+            }
+        }
+        .frame(height: 36)
+    }
+
+    /// Always the same height: the topic when on, a short hint when off.
+    private var topicArea: some View {
+        ZStack(alignment: .top) {
+            if topicsOn {
+                DiwaniyaTopicView(category: $category, topicIndex: $topicIndex,
+                                  chosenBy: chosenByText) { text in
+                    topicChooser = me   // I picked it
+                    show(text)
+                }
+                    .transition(.opacity)
+            } else {
+                Text("فعّلوه لو تبون موضوع تبدون فيه")
+                    .font(GroupTheme.caption)
+                    .foregroundStyle(GroupTheme.textSecondary)
+                    .padding(.top, 8)
+                    .transition(.opacity)
+            }
+        }
+        .frame(height: 244, alignment: .top)
     }
 
     // MARK: Note for everyone
@@ -269,9 +297,11 @@ struct DiwaniyaRoomView: View {
             if Task.isCancelled { return }
             tick += 1
             // Now and then someone else changes the topic: everyone sees it and who did it
-            if topicsOn, tick % 6 == 0, let other = players.filter({ !$0.isMe }).randomElement() {
-                withAnimation(.easeOut(duration: 0.25)) { topicIndex += 1 }
-                show("سالفة جديدة من \(other.name)")
+            // Now and then whoever holds "دور سالفة" (not me) picks a new topic
+            if isLocked, tick % 6 == 0, let owner = topicOwner {
+                withAnimation(.easeOut(duration: 0.25)) { topicIndex += 1; topicChooser = owner }
+                let picked = owner.say("اختارت سالفة جديدة", "اختار سالفة جديدة")
+                show("\(owner.name) \(picked)")
                 continue
             }
             guard let p = players.filter({ !mutedIDs.contains($0.id) }).randomElement() else { continue }
@@ -286,21 +316,134 @@ struct DiwaniyaRoomView: View {
         }
     }
 
+    /// What my phone shows when someone else turns on "دور سالفة" or changes the topic.
+    /// Game Center will send this later; for now a Preview plays it.
+    private func otherPlayerUsesTopics() async {
+        guard let owner = players.first(where: { $0.name == demoTopicBy && !$0.isMe }) else { return }
+        try? await Task.sleep(for: .seconds(1.5))
+        withAnimation { topicsOn = true; topicOwner = owner; topicChooser = owner }
+        let turnedOn = owner.say("شغّلت دور سالفة", "شغّل دور سالفة")
+        show("\(owner.name) \(turnedOn)")
+        try? await Task.sleep(for: .seconds(5))
+        withAnimation(.easeOut(duration: 0.25)) { category = .travel; topicIndex = 0; topicChooser = owner }
+        let picked = owner.say("اختارت سالفة جديدة", "اختار سالفة جديدة")
+        show("\(owner.name) \(picked)")
+    }
+
     private func leave() {
         let minutes = max(1, Int(Date().timeIntervalSince(startDate) / 60))
         onExit(TabooSessionResult(minutes: minutes, wordsIGuessed: timesISpoke, rounds: 1))
     }
 
-    /// Six sample players; Rim holds this phone.
-    static func samplePlayers() -> [LobbyPlayer] {
-        let list: [(String, Avatar, Bool)] = [("سلطان", .boyShemagh, false), ("ريم", .girlLongHair, true),
-                                              ("عبدالله", .boyGlasses, false), ("نورة", .girlHijab, false),
-                                              ("هيا", .girlHeadphones, false), ("ماجد", .boyHoodie, false)]
-        return list.map { LobbyPlayer(name: $0.0, isMe: $0.2, isReady: true, avatar: $0.1) }
+    /// Six sample players; `me` holds this phone (Rim by default).
+    static func samplePlayers(me: String = "ريم") -> [LobbyPlayer] {
+        let list: [(String, Avatar)] = [("سلطان", .boyShemagh), ("ريم", .girlLongHair),
+                                        ("عبدالله", .boyGlasses), ("نورة", .girlHijab),
+                                        ("هيا", .girlHeadphones), ("ماجد", .boyHoodie)]
+        return list.map { LobbyPlayer(name: $0.0, isMe: $0.0 == me, isReady: true, avatar: $0.1) }
     }
 }
 
 // MARK: - Small pieces
+
+/// The "دور سالفة" card: pie icon, title, subtitle and the switch.
+private struct DiwaniyaTopicToggleRow: View {
+    let isOn: Bool
+    let subtitle: String
+
+    var body: some View {
+        HStack(spacing: GroupTheme.gutter) {
+            icon
+            titles
+            Spacer(minLength: 0)
+            SwitchShape(isOn: isOn)
+        }
+        .padding(.horizontal, GroupTheme.padding)
+        .frame(height: 64)
+        .background(GroupTheme.card, in: .rect(cornerRadius: GroupTheme.radiusCard))
+        .overlay(border)
+    }
+
+    private var icon: some View {
+        TopicPieIcon()
+            .frame(width: 16, height: 16)
+            .frame(width: 32, height: 32)
+            .background(GroupTheme.modal, in: Circle())
+    }
+
+    private var titles: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("دور سالفة")
+                .font(GroupTheme.body.weight(.semibold))
+                .foregroundStyle(GroupTheme.text)
+            Text(subtitle)
+                .font(GroupTheme.caption)
+                .foregroundStyle(GroupTheme.textSecondary)
+        }
+    }
+
+    private var border: some View {
+        RoundedRectangle(cornerRadius: GroupTheme.radiusCard)
+            .strokeBorder(GroupTheme.border, lineWidth: GroupTheme.borderWidth)
+    }
+}
+
+/// One person around the fire: avatar, yellow ring while talking, mic badge when muted, name.
+/// Kept in its own view so the compiler (and Previews) handle it quickly.
+private struct DiwaniyaSeat: View {
+    let player: LobbyPlayer
+    let size: CGFloat
+    let talking: Bool
+    let muted: Bool
+    let reduceMotion: Bool
+
+    private var ringWidth: CGFloat { talking ? 4 : 0 }
+    private var name: String { player.isMe ? "\(player.name) (أنت)" : player.name }
+    private var nameColor: Color { talking ? GroupTheme.button : GroupTheme.textOnCard }
+    private var grow: CGFloat { talking && !reduceMotion ? 1.04 : 1 }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            avatar
+            Text(name)
+                .font(GroupTheme.caption)
+                .foregroundStyle(nameColor)
+                .lineLimit(1)
+                .fixedSize()
+                .environment(\.layoutDirection, .rightToLeft)
+        }
+    }
+
+    private var avatar: some View {
+        PlayerAvatar(avatar: player.avatar, size: size)
+            .padding(talking ? 4 : 0)
+            .overlay(Circle().strokeBorder(GroupTheme.button, lineWidth: ringWidth))
+            .overlay(alignment: .bottomLeading) { muteBadge }
+            .scaleEffect(grow)
+            .animation(.easeInOut(duration: 0.3), value: talking)
+    }
+
+    @ViewBuilder private var muteBadge: some View {
+        if muted {
+            Image(systemName: "mic.slash.fill")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(GroupTheme.text)
+                .frame(width: 20, height: 20)
+                .background(GroupTheme.background, in: Circle())
+                .offset(x: -4, y: 2)
+        }
+    }
+}
+
+private extension LobbyPlayer {
+    /// Picks the girl's or the boy's wording from the avatar (we have no other gender info).
+    func say(_ girl: String, _ boy: String) -> String {
+        switch avatar {
+        case .girlHijab, .girlLongHair, .girlHeadphones: return girl
+        default: return boy
+        }
+    }
+}
 
 /// The four-colour circle next to "دور سالفة".
 private struct TopicPieIcon: View {
@@ -330,24 +473,41 @@ private struct TopicPieIcon: View {
 }
 
 /// On / off switch drawn to match the design (on: indigo).
+/// Arabic (RTL) like the iOS switch: on = knob on the left, off = knob on the right.
 private struct SwitchShape: View {
     let isOn: Bool
     var body: some View {
-        Capsule()
-            .fill(isOn ? GroupTheme.indigo : GroupTheme.background)
-            .overlay(Capsule().strokeBorder(isOn ? .clear : GroupTheme.border, lineWidth: 1))
-            .frame(width: 52, height: 32)
-            .overlay(alignment: isOn ? .trailing : .leading) {
-                Circle().fill(GroupTheme.text)
-                    .frame(width: 24, height: 24)
-                    .padding(4)
-            }
-            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isOn)
+        ZStack {
+            Capsule()
+                .fill(isOn ? GroupTheme.indigo : GroupTheme.background)
+                .overlay(Capsule().strokeBorder(isOn ? .clear : GroupTheme.border, lineWidth: 1))
+            Circle().fill(GroupTheme.text)
+                .frame(width: 24, height: 24)
+                .offset(x: isOn ? -10 : 10)
+        }
+        .frame(width: 52, height: 32)
+        .environment(\.layoutDirection, .leftToRight)
+        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isOn)
     }
 }
 
-#Preview("11-A الديوانية") {
-    DiwaniyaRoomView()
+/// Rim's phone: she turns on "دور سالفة" by herself (tap the switch).
+#Preview("11-A جوال ريم") {
+    DiwaniyaRoomView(players: DiwaniyaRoomView.samplePlayers(me: "ريم"))
+        .environment(\.layoutDirection, .rightToLeft)
+        .preferredColorScheme(.dark)
+}
+
+/// Abdullah's phone: Rim turns on "دور سالفة", then picks a new topic. He can't change it.
+#Preview("11-A جوال عبدالله") {
+    DiwaniyaRoomView(players: DiwaniyaRoomView.samplePlayers(me: "عبدالله"), demoTopicBy: "ريم")
+        .environment(\.layoutDirection, .rightToLeft)
+        .preferredColorScheme(.dark)
+}
+
+/// Noura's phone: the same, seen by someone else.
+#Preview("11-A جوال نورة") {
+    DiwaniyaRoomView(players: DiwaniyaRoomView.samplePlayers(me: "نورة"), demoTopicBy: "ريم")
         .environment(\.layoutDirection, .rightToLeft)
         .preferredColorScheme(.dark)
 }

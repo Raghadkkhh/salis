@@ -11,6 +11,8 @@ import SwiftUI
 struct DiwaniyaTopicView: View {
     @Binding var category: DiwaniyaCategory
     @Binding var topicIndex: Int
+    /// Who picked this topic, when it was someone else ("اختارتها ريم"). nil when it's mine.
+    var chosenBy: String? = nil
     /// Tells the room to show a note for everyone ("السالفة تغيّرت للكل").
     var onChange: (String) -> Void = { _ in }
 
@@ -23,7 +25,7 @@ struct DiwaniyaTopicView: View {
         VStack(spacing: GroupTheme.gutter) {
             categoryChips
             topicCard
-            changeTopicButton
+            changeTopicButton   // anyone can ask for a new topic
         }
     }
 
@@ -63,12 +65,21 @@ struct DiwaniyaTopicView: View {
 
     private var topicCard: some View {
         VStack(alignment: .leading, spacing: GroupTheme.gutter) {
-            Text(category.rawValue)
-                .font(GroupTheme.caption)
-                .foregroundStyle(GroupTheme.buttonText)
-                .padding(.horizontal, 14)
-                .frame(height: 28)
-                .background(GroupTheme.button, in: Capsule())
+            HStack {
+                Text(category.rawValue)
+                    .font(GroupTheme.caption)
+                    .foregroundStyle(GroupTheme.buttonText)
+                    .padding(.horizontal, 14)
+                    .frame(height: 28)
+                    .background(GroupTheme.button, in: Capsule())
+                Spacer(minLength: 8)
+                if let chosenBy {
+                    Text(chosenBy)
+                        .font(GroupTheme.caption)
+                        .foregroundStyle(GroupTheme.indigo)
+                        .transition(.opacity)
+                }
+            }
             Text(topic)
                 .font(GroupTheme.body)
                 .foregroundStyle(GroupTheme.buttonText)
