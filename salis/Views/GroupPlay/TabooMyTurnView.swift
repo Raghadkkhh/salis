@@ -32,10 +32,6 @@ struct TabooMyTurnView: View {
     /// Called when I pick the player who guessed the word.
     var onGuessed: (LobbyPlayer, TabooWord) -> Void
     var onTimeUp: () -> Void
-    /// Called when I tap "عط الدور" after my time ends. Gives the next player (nil if no one).
-    var onPassTurn: (LobbyPlayer?) -> Void
-    /// Who can explain next (players who haven't had a turn yet). nil: everyone after me.
-    var nextChoices: [LobbyPlayer]?
 
     init(players: [LobbyPlayer] = [
         LobbyPlayer(name: "ريم", isMe: true, isReady: true, avatar: .girlLongHair),
@@ -54,9 +50,7 @@ struct TabooMyTurnView: View {
          totalSeconds: Int = 180,
          onExit: @escaping () -> Void = {},
          onGuessed: @escaping (LobbyPlayer, TabooWord) -> Void = { _, _ in },
-         onTimeUp: @escaping () -> Void = {},
-         onPassTurn: @escaping (LobbyPlayer?) -> Void = { _ in },
-         nextChoices: [LobbyPlayer]? = nil) {
+         onTimeUp: @escaping () -> Void = {}) {
         self.players = players
         self.words = words
         self.startScore = startScore
@@ -64,8 +58,6 @@ struct TabooMyTurnView: View {
         self.onExit = onExit
         self.onGuessed = onGuessed
         self.onTimeUp = onTimeUp
-        self.onPassTurn = onPassTurn
-        self.nextChoices = nextChoices
     }
 
     @State private var secondsLeft = 180
@@ -80,30 +72,10 @@ struct TabooMyTurnView: View {
     @State private var points: [UUID: Int] = [:]   // words each player guessed in this turn
     @State private var lastScorer: UUID?
     @State private var burst = 0                    // changes each time someone scores, replays "+١"
-    @State private var showPassTurn = false
-    @State private var chosenNextID: UUID?
 
     private var guessers: [LobbyPlayer] { players.filter { !$0.isMe } }
     private var current: TabooWord { words[wordIndex % max(words.count, 1)] }
     private var isTimeUp: Bool { secondsLeft == 0 }
-
-    /// The player after me in the room order (wraps around to the start).
-    /// The players I can give the turn to, in room order starting after me.
-    private var choices: [LobbyPlayer] {
-        if let nextChoices { return nextChoices }
-        guard let me = players.firstIndex(where: \.isMe) else { return [] }
-        return (1..<players.count).map { players[(me + $0) % players.count] }
-    }
-
-    /// The one I picked, or the first choice.
-    private var chosenNext: LobbyPlayer? {
-        choices.first { $0.id == chosenNextID } ?? choices.first
-    }
-
-    private var nextPlayer: LobbyPlayer? {
-        guard let me = players.firstIndex(where: \.isMe), players.count > 1 else { return nil }
-        return players[(me + 1) % players.count]
-    }
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
 
@@ -130,11 +102,6 @@ struct TabooMyTurnView: View {
                 bottomBar
             }
             .padding(.horizontal, GroupTheme.margin)
-
-            if showPassTurn {
-                passTurnPanel
-                    .transition(.opacity)
-            }
 
             // 10-D: exit dialog
             if showExitAlert {
@@ -391,8 +358,10 @@ struct TabooMyTurnView: View {
     /// Asks for the mic the first time it is used, not when the app opens.
     private func micTapped() async {
         // Until the project has the mic permission text (Info tab), just switch the look,
-        // because asking without it makes the app quit.
-        guard Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil else {
+        // because asking without it makes the app quit. Previews can't ask either.
+        let hasMicText = Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil
+        let isPreview = ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
+        guard hasMicText, !isPreview else {
             isMicOn.toggle()
             return
         }
@@ -448,112 +417,7 @@ struct TabooMyTurnView: View {
         }
         pendingGuess?.cancel()
         selectedID = nil
-        onTimeUp()
-        try? await Task.sleep(for: .seconds(0.8))
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { showPassTurn = true }
-    }
-
-    // MARK: Time is up: pass the turn to the next player
-
-    private var passTurnPanel: some View {
-        ZStack(alignment: .bottom) {
-            GroupTheme.dim
-                .ignoresSafeArea()
-
-            VStack(spacing: GroupTheme.padding) {
-                Capsule()
-                    .fill(GroupTheme.textHint.opacity(0.5))
-                    .frame(width: 36, height: 5)
-
-                VStack(spacing: 6) {
-                    Text("خلص وقتك!")
-                        .font(GroupTheme.title.weight(.bold))
-                        .foregroundStyle(GroupTheme.text)
-                    Text(score == 0
-                         ? "ما أحد خمّن كلمة هالمرة"
-                         : "خمّنوا \(Self.wordsPhrase(score)) من شرحك")
-                        .font(GroupTheme.body)
-                        .foregroundStyle(GroupTheme.textSecondary)
-                }
-
-                HStack(alignment: .top, spacing: 0) {
-                    ForEach(guessers) { player in
-                        VStack(spacing: 6) {
-                            PlayerAvatar(avatar: player.avatar, size: 40)
-                            Text(player.name)
-                                .font(GroupTheme.caption)
-                                .foregroundStyle(GroupTheme.textOnCard)
-                                .lineLimit(1)
-                            Text((points[player.id] ?? 0) > 0
-                                 ? "+\(RoomCode.arabicDigits(String(points[player.id] ?? 0)))"
-                                 : "—")
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle((points[player.id] ?? 0) > 0 ? GroupTheme.button : GroupTheme.textHint)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-                .padding(.vertical, GroupTheme.gutter)
-                .background(GroupTheme.card2, in: .rect(cornerRadius: GroupTheme.radiusCard))
-
-                // Who explains next? (only players who haven't had a turn)
-                if choices.count > 1 {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("مين يشرح بعدك؟")
-                            .font(GroupTheme.secondary.weight(.semibold))
-                            .foregroundStyle(GroupTheme.text)
-                        HStack(spacing: GroupTheme.gutter) {
-                            ForEach(choices) { player in
-                                let isOn = player.id == chosenNext?.id
-                                Button {
-                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                                        chosenNextID = player.id
-                                    }
-                                } label: {
-                                    VStack(spacing: 4) {
-                                        PlayerAvatar(avatar: player.avatar, size: 40)
-                                            .padding(3)
-                                            .overlay(Circle().strokeBorder(isOn ? GroupTheme.button : .clear,
-                                                                           lineWidth: 3))
-                                        Text(player.name)
-                                            .font(GroupTheme.caption)
-                                            .foregroundStyle(isOn ? GroupTheme.button : GroupTheme.textOnCard)
-                                            .lineLimit(1)
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                                .sensoryFeedback(.selection, trigger: chosenNextID) { _, new in new == player.id }
-                                .accessibilityLabel(player.name)
-                                .accessibilityAddTraits(isOn ? .isSelected : [])
-                            }
-                            Spacer(minLength: 0)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                Button {
-                    onPassTurn(chosenNext)
-                } label: {
-                    Text(chosenNext.map { "عط الدور ل\($0.name)" } ?? "خلّص اللعبة")
-                        .font(GroupTheme.buttonFont)
-                        .foregroundStyle(GroupTheme.buttonText)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: GroupTheme.mainButtonHeight)
-                        .background(GroupTheme.button, in: .rect(cornerRadius: GroupTheme.radiusButton))
-                }
-            }
-            .padding(.top, 10)
-            .padding(.horizontal, GroupTheme.margin)
-            .padding(.bottom, 24)
-            .frame(maxWidth: .infinity)
-            .background(GroupTheme.modal,
-                        in: UnevenRoundedRectangle(topLeadingRadius: GroupTheme.radiusSheet,
-                                                   topTrailingRadius: GroupTheme.radiusSheet))
-            .transition(.move(edge: .bottom))
-        }
-        .ignoresSafeArea(edges: .bottom)
+        onTimeUp()   // the game shows "وقت النقاش" next, then a random player explains
     }
 }
 
