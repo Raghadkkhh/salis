@@ -33,6 +33,9 @@ final class HomeViewModel {
     var path: [HomeRoute] = []
     /// شيت «عن سلس» (6-A)
     var isAboutPresented = false
+    /// اللعبة الفردية المفتوحة (العصفور والسيارة) — تنفتح ملء الشاشة بدل الدفع،
+    /// لأن عندهم تنقّل وصوت خاص فيهم وكانوا يعلّقون داخل NavigationStack الهوم
+    var soloGame: GameKind?
 
     init(games: [Game] = Game.all, week: [DayProgress] = DayProgress.currentWeek()) {
         self.games = games
@@ -70,7 +73,12 @@ final class HomeViewModel {
     /// لما يُضغط كرت: الجانبي ينتقل للنص، واللي في النص يفتح اللعبة
     func cardTapped(at index: Int) {
         if index == selectedIndex {
-            path.append(.gameIntro(games[index].kind))
+            let kind = games[index].kind
+            if kind == .plane || kind == .road {
+                soloGame = kind
+            } else {
+                path.append(.gameIntro(kind))
+            }
         } else {
             select(index)
         }

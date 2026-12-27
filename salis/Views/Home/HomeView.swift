@@ -31,6 +31,17 @@ struct HomeView: View {
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(SalisRadius.sheet)
         }
+        // الألعاب الفردية (العصفور والسيارة) ملء الشاشة
+        .fullScreenCover(
+            isPresented: Binding(
+                get: { viewModel.soloGame != nil },
+                set: { if !$0 { viewModel.soloGame = nil } }
+            ),
+            onDismiss: { viewModel.refreshWeek() }
+        ) {
+            soloGameView
+                .preferredColorScheme(.dark)
+        }
         // نحدّث الأيام لما يرجع للتطبيق (ممكن صار يوم جديد)…
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { viewModel.refreshWeek() }
@@ -73,6 +84,20 @@ struct HomeView: View {
         }
     }
 
+    // MARK: - الألعاب الفردية
+
+    @ViewBuilder
+    private var soloGameView: some View {
+        if viewModel.soloGame == .plane {
+            // لعبة العصفور (جمانة) — زر الرجوع فيها يسكّرها (dismiss)
+            MountainGameView()
+        } else if viewModel.soloGame == .road {
+            // طريق الجُمل (رغد)
+            CarGameFlow(onClose: { viewModel.soloGame = nil })
+                .environment(\.layoutDirection, .rightToLeft)
+        }
+    }
+
     // MARK: - التنقل (شاشات مؤقتة لين تجهز)
 
     @ViewBuilder
@@ -86,13 +111,6 @@ struct HomeView: View {
             } else if kind == .fire {
                 // ديوانية سلس (لمياء)
                 DiwaniyaFlowView(onClose: { viewModel.path.removeAll() })
-                    .toolbar(.hidden, for: .navigationBar)
-            } else if kind == .plane {
-                // لعبة العصفور (جمانة)
-                MountainGameView()
-            } else if kind == .road {
-                // طريق الجُمل (رغد)
-                CarGameFlow(onClose: { viewModel.path.removeAll() })
                     .toolbar(.hidden, for: .navigationBar)
             } else {
                 let game = viewModel.games.first { $0.kind == kind }
