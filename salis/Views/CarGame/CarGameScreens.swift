@@ -94,10 +94,20 @@ struct CarGameFlow: View {
                 viewModel: viewModel,
                 onFeedback: { path.append(.feedback) },
                 onPlayAgain: { path = [.game] },
-                onClose: { path = [] }
+                onClose: {
+                    viewModel.clearRecordings()
+                    path = []
+                }
             )
         case .feedback:
-            CarFeedbackView(onDone: { path = [] })
+            CarFeedbackView(
+                sentences: viewModel.sentences,
+                userRecordings: viewModel.userRecordings,
+                onDone: {
+                    viewModel.clearRecordings()
+                    path = []
+                }
+            )
         }
     }
 }
@@ -235,8 +245,6 @@ struct CarGameIntroView: View {
             HStack(spacing: SalisSpacing.gutter) {
                 ForEach(CarGameIntroContent.strategies) { StrategyCard(info: $0) }
             }
-            .frame(minHeight: 152)
-            .fixedSize(horizontal: false, vertical: true)
             .padding(.top, SalisSpacing.lg)
 
             VStack(alignment: .leading, spacing: SalisSpacing.md) {
@@ -281,30 +289,51 @@ struct CarGameIntroView: View {
                 .foregroundStyle(Color("Indigo50"))
                 .padding(.horizontal, SalisSpacing.md)
                 .frame(minHeight: SalisSize.secondaryButtonHeight)
-                .background(Color("Indigo500").opacity(0.5), in: Capsule())
+                .salisGlassCapsule()
         }
     }
+}
+
+private extension View {
+    @ViewBuilder
+    func salisGlassCapsule() -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.tint(Color("Indigo500").opacity(0.35)).interactive(), in: Capsule())
+        } else {
+            self
+                .background(Color("Indigo500").opacity(0.5), in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.25), lineWidth: 1))
+        }
+    }
+}
+
+private enum StrategyCardSpacing {
+    static let height: CGFloat = 151
+    static let iconToTitle: CGFloat = 18.6
+    static let titleToDetail: CGFloat = 23.8
 }
 
 private struct StrategyCard: View {
     let info: StrategyInfo
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SalisSpacing.xxs) {
+        VStack(alignment: .leading, spacing: 0) {
             StrategyIcon(info: info)
                 .frame(maxWidth: .infinity)
-            Spacer(minLength: SalisSpacing.xs)
             Text(info.title)
                 .font(.system(.subheadline, weight: .semibold))
                 .foregroundStyle(Color("Indigo50"))
+                .padding(.top, StrategyCardSpacing.iconToTitle)
             Text(info.detail)
                 .font(.system(.caption))
                 .lineSpacing(2)
                 .foregroundStyle(Color("Indigo200"))
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, StrategyCardSpacing.titleToDetail)
         }
         .padding(SalisSpacing.sm)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(height: StrategyCardSpacing.height, alignment: .top)
         .background(Color("CardSurface"),
                     in: RoundedRectangle(cornerRadius: SalisRadius.card))
         .overlay(
@@ -323,7 +352,6 @@ private struct StrategyIcon: View {
             if UIImage(named: info.assetName) != nil {
                 Image(info.assetName)
                     .resizable()
-                    .renderingMode(.template)
                     .scaledToFit()
             } else {
                 Image(systemName: info.icon)
@@ -331,7 +359,7 @@ private struct StrategyIcon: View {
             }
         }
         .foregroundStyle(Color("Yellow500"))
-        .frame(height: 28)
+        .frame(width: 52, height: 19)
     }
 }
 
@@ -392,8 +420,32 @@ struct RoadSceneView: View {
                     .frame(height: h * 0.5)
                     .position(x: w / 2, y: h * 0.75)
 
+                LinearGradient(
+                    stops: [
+                        .init(color: Color("Indigo400").opacity(0), location: 0.0),
+                        .init(color: Color("Indigo400").opacity(0.55), location: 0.32),
+                        .init(color: Color("Indigo400").opacity(0.55), location: 0.68),
+                        .init(color: Color("Indigo400").opacity(0), location: 1.0)
+                    ],
+                    startPoint: .leading, endPoint: .trailing
+                )
+                .mask(
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                )
+                .frame(width: w, height: h * 0.48)
+                .position(x: w / 2, y: h * 0.76)
+
                 RoadShape()
                     .fill(Color("GameBlack"))
+                    .frame(width: w * 0.22, height: h * 0.48)
+                    .position(x: w / 2, y: h * 0.76)
+
+                RoadEdgesShape()
+                    .stroke(Color("Yellow500").opacity(0.85), lineWidth: 2)
+                    .frame(width: w * 0.22, height: h * 0.48)
+                    .position(x: w / 2, y: h * 0.76)
+
+                RoadDashes()
                     .frame(width: w * 0.22, height: h * 0.48)
                     .position(x: w / 2, y: h * 0.76)
 
@@ -434,6 +486,31 @@ private struct RoadShape: Shape {
     }
 }
 
+private struct RoadEdgesShape: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.midX - r.width * 0.06, y: r.minY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+        p.move(to: CGPoint(x: r.midX + r.width * 0.06, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+        return p
+    }
+}
+
+private struct RoadDashes: View {
+    var body: some View {
+        GeometryReader { geo in
+            ForEach(0..<6, id: \.self) { k in
+                let t = (CGFloat(k) + 0.5) / 6
+                Capsule()
+                    .fill(Color.white.opacity(0.85))
+                    .frame(width: 1.5 + 3.5 * t, height: 4 + 26 * t * t)
+                    .position(x: geo.size.width / 2, y: geo.size.height * (0.08 + 0.9 * t * t))
+            }
+        }
+    }
+}
+
 struct CarShape: View {
     var body: some View {
         GeometryReader { geo in
@@ -469,8 +546,22 @@ struct CarTutorialView: View {
     var onClose: () -> Void = {}
 
     @State private var player: AVPlayer? = {
-        Bundle.main.url(forResource: "tutorial", withExtension: "mp4").map { AVPlayer(url: $0) }
+        let videoTypes: Set<String> = ["mp4", "mov", "m4v"]
+        let all = Bundle.main.urls(forResourcesWithExtension: nil, subdirectory: nil) ?? []
+        if let url = all.first(where: {
+            $0.deletingPathExtension().lastPathComponent.lowercased() == "tutorial"
+                && videoTypes.contains($0.pathExtension.lowercased())
+        }) {
+            return AVPlayer(url: url)
+        }
+        #if DEBUG
+        print("Tutorial video not found. Files with this name:",
+              all.map(\.lastPathComponent).filter { $0.lowercased().contains("tutorial") })
+        #endif
+        return nil
     }()
+
+    @State private var isPlaying = false
 
     var body: some View {
         ZStack {
@@ -509,6 +600,13 @@ struct CarTutorialView: View {
             .padding(.horizontal, SalisSpacing.screenMargin)
             .padding(.vertical, SalisSpacing.md)
         }
+        .onAppear {
+            Task.detached(priority: .userInitiated) {
+                let session = AVAudioSession.sharedInstance()
+                try? session.setCategory(.playback, mode: .moviePlayback)
+                try? session.setActive(true)
+            }
+        }
         .onDisappear { player?.pause() }
     }
 
@@ -536,7 +634,26 @@ struct CarTutorialView: View {
     private var video: some View {
         Group {
             if let player {
-                VideoPlayer(player: player)
+                ZStack {
+                    VideoPlayer(player: player)
+                    if !isPlaying {
+                        Button { player.play() } label: {
+                            ZStack {
+                                Circle().fill(Color.black.opacity(0.35)).frame(width: 84, height: 84)
+                                Circle().fill(Color("Yellow500")).frame(width: 58, height: 58)
+                                Image(systemName: "play.fill").foregroundStyle(Color("Navy800"))
+                            }
+                        }
+                        .accessibilityLabel("تشغيل الفيديو")
+                    }
+                }
+                .onReceive(player.publisher(for: \.timeControlStatus)) { status in
+                    isPlaying = status != .paused
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { _ in
+                    player.seek(to: .zero)
+                    isPlaying = false
+                }
             } else {
                 placeholder
             }
@@ -736,9 +853,13 @@ struct CarResultView: View {
 }
 
 struct CarFeedbackView: View {
+    var sentences: [GameSentence] = []
+    var userRecordings: [String: URL] = [:]
     var onDone: () -> Void = {}
 
-    @State private var appliedStrategy: Bool? = nil
+    @State private var player = ModelAudioPlayer()
+
+    @State private var applied: [String: Bool] = [:]
     @State private var feeling: Feeling? = nil
 
     enum Feeling: CaseIterable {
@@ -763,6 +884,7 @@ struct CarFeedbackView: View {
                 sheet
             }
         }
+        .onDisappear { player.stop() }
     }
 
     private var topArea: some View {
@@ -800,7 +922,6 @@ struct CarFeedbackView: View {
             ScrollView {
                 VStack(spacing: SalisSpacing.md) {
                     compareCard
-                    strategyCard
                     feelingCard
                 }
             }
@@ -826,22 +947,59 @@ struct CarFeedbackView: View {
     }
 
     private var compareCard: some View {
-        card(title: "قارن تسجيلك بالنموذج", subtitle: nil) {
-            VStack(spacing: SalisSpacing.xs) {
-                audioRow(title: "النموذج الصوتي", buttonColor: Color("Coral500"),
-                         playedColor: Color("Coral500"), restColor: Color("Indigo300"), played: 8)
-                audioRow(title: "تسجيلك", buttonColor: Color("Indigo400"),
-                         playedColor: Color("Indigo50"), restColor: Color("Indigo50"), played: 20)
+        card(title: "قارن تسجيلك بالنموذج", subtitle: "استمع للنموذج ثم لصوتك") {
+            VStack(spacing: SalisSpacing.lg) {
+                ForEach(Array(sentences.enumerated()), id: \.element.id) { index, item in
+                    sentenceBlock(index: index, item: item)
+                }
             }
-            .opacity(0.5)
         }
     }
 
-    private var strategyCard: some View {
-        card(title: "هل طبّقت الاستراتيجية؟", subtitle: "البدء السهل والتنفس الخفيف") {
+    @ViewBuilder
+    private func sentenceBlock(index: Int, item: GameSentence) -> some View {
+        let modelKey = "model_\(item.id)"
+        let userKey = "user_\(item.id)"
+        let userURL = userRecordings[item.id].flatMap {
+            FileManager.default.fileExists(atPath: $0.path) ? $0 : nil
+        }
+
+        VStack(alignment: .leading, spacing: SalisSpacing.xs) {
+            Text("\(index + 1). \(item.phrases.joined(separator: " "))")
+                .font(SalisFont.caption.weight(.semibold))
+                .foregroundStyle(Color("Indigo50"))
+
+            audioRow(title: "النموذج الصوتي", buttonColor: Color("Coral500"),
+                     playedColor: Color("Coral500"), restColor: Color("Indigo300"),
+                     played: Int(player.progress(for: modelKey) * 20),
+                     isEnabled: player.isAvailable(modelKey),
+                     isPlaying: player.isPlaying(modelKey)) {
+                player.toggle(resource: modelKey)
+            }
+
+            audioRow(title: "تسجيلك", buttonColor: Color("Indigo400"),
+                     playedColor: Color("Indigo50"), restColor: Color("Indigo50"),
+                     played: Int(player.progress(for: userKey) * 20),
+                     isEnabled: userURL != nil,
+                     isPlaying: player.isPlaying(userKey)) {
+                if let userURL { player.toggle(key: userKey, url: userURL) }
+            }
+
+            VStack(alignment: .leading, spacing: SalisSpacing.xxs) {
+                Text("هل طبّقت الاستراتيجية؟")
+                    .font(SalisFont.caption.weight(.semibold))
+                    .foregroundStyle(Color("Indigo50"))
+                Text("البدء السهل والتنفس الخفيف")
+                    .font(SalisFont.caption)
+                    .foregroundStyle(Color("Indigo200"))
+            }
+            .padding(.top, SalisSpacing.xs)
+
             HStack(spacing: SalisSpacing.sm) {
-                choice("نعم", selected: appliedStrategy == true, showsCheck: true) { appliedStrategy = true }
-                choice("ليس بعد", selected: appliedStrategy == false, showsCheck: false) { appliedStrategy = false }
+                choice("نعم", selected: applied[item.id] == true, showsCheck: true,
+                       minHeight: SalisSize.secondaryButtonHeight) { applied[item.id] = true }
+                choice("ليس بعد", selected: applied[item.id] == false, showsCheck: false,
+                       minHeight: SalisSize.secondaryButtonHeight) { applied[item.id] = false }
             }
         }
     }
@@ -877,7 +1035,9 @@ struct CarFeedbackView: View {
     }
 
     private func audioRow(title: LocalizedStringKey, buttonColor: Color,
-                          playedColor: Color, restColor: Color, played: Int) -> some View {
+                          playedColor: Color, restColor: Color, played: Int,
+                          isEnabled: Bool, isPlaying: Bool,
+                          action: @escaping () -> Void) -> some View {
         HStack(spacing: SalisSpacing.sm) {
             Text(title)
                 .font(SalisFont.caption.weight(.semibold))
@@ -885,19 +1045,21 @@ struct CarFeedbackView: View {
                 .frame(width: 84, alignment: .leading)
             WaveformView(playedCount: played, playedColor: playedColor, restColor: restColor)
             Spacer(minLength: 0)
-            Button {} label: {
-                Image(systemName: "play.fill")
+            Button(action: action) {
+                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                     .foregroundStyle(Color("Indigo50"))
                     .frame(width: 48, height: 48)
                     .background(buttonColor, in: RoundedRectangle(cornerRadius: SalisRadius.button))
             }
-            .disabled(true)
+            .disabled(!isEnabled)
         }
         .padding(SalisSpacing.xs)
         .background(Color("GlowBottom"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
+        .opacity(isEnabled ? 1 : 0.5)
     }
 
     private func choice(_ title: LocalizedStringKey, selected: Bool, showsCheck: Bool,
+                        minHeight: CGFloat = SalisSize.primaryButtonHeight,
                         action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: SalisSpacing.xs) {
@@ -907,7 +1069,7 @@ struct CarFeedbackView: View {
             .font(SalisFont.secondary.weight(selected ? .semibold : .regular))
             .foregroundStyle(Color("Indigo50"))
             .frame(maxWidth: .infinity)
-            .frame(minHeight: SalisSize.primaryButtonHeight)
+            .frame(minHeight: minHeight)
             .background(selected ? Color("Indigo500") : Color("Navy800"),
                         in: RoundedRectangle(cornerRadius: SalisRadius.button))
             .overlay(

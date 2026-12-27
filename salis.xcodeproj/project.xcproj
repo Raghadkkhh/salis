@@ -8,6 +8,7 @@
     "development": "en",
     "supported": [
       "Base",
+      "ar",
     ],
   },
   "files": [
@@ -40,8 +41,8 @@
         "DEVELOPMENT_TEAM": "3GFP2T77Q9",
         "ENABLE_PREVIEWS": "YES",
         "GENERATE_INFOPLIST_FILE": "YES",
-        "INFOPLIST_KEY_NSMicrophoneUsageDescription": "Salis uses the microphone to hear your voice and breathing during practice, so the game can respond to you. Your recordings are not saved.",
-        "INFOPLIST_KEY_NSSpeechRecognitionUsageDescription": "Salis uses speech recognition to check the words you say during the game. Some audio may be processed on Apple's servers.",
+        "INFOPLIST_KEY_NSMicrophoneUsageDescription": "يستخدم «سلس» الميكروفون ليسمع صوتك ونفَسك أثناء التمرين. يُحفظ تسجيلك مؤقتًا على جوالك فقط لتقارنه بالنموذج، ثم يُحذف.",
+        "INFOPLIST_KEY_NSSpeechRecognitionUsageDescription": "يستخدم «سلس» التعرّف على الكلام للتأكد من الكلمات التي تنطقها في اللعبة. قد تُعالَج بعض المقاطع الصوتية على خوادم Apple.",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "YES",
         "INFOPLIST_KEY_UIUserInterfaceStyle": "Dark",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents": "YES",

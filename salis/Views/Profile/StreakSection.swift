@@ -84,7 +84,7 @@ struct StreakSection: View {
 
 #Preview {
     ScrollView {
-        LazyVStack(spacing: SalisSpacing.md, pinnedViews: [.sectionHeaders]) {
+        LazyVStack(spacing: SalisSpacing.md) {
             StreakSection(progress: ProfileProgress(), today: 4, streak: 0)
             StreakSection(progress: SampleProfileProgress().currentProgress(), today: 3, streak: 3)
         }

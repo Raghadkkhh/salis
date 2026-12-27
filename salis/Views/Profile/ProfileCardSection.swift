@@ -2,8 +2,8 @@
 //  ProfileCardSection.swift
 //  salis
 //
-//  الكرت المشترك لأقسام «رحلتي»: هيدر لاصق (أيقونة + عنوان + شي اختياري يسار) ومحتوى تحته.
-//  الهيدر يلصق فوق وقت السكرول (Section داخل LazyVStack بـ pinnedViews).
+//  الكرت المشترك لأقسام «رحلتي»: هيدر (أيقونة + عنوان + شي اختياري يسار) ومحتوى تحته.
+//  الهيدر يمشي مع الكارد وقت السكرول (سكرول عادي، ما يلصق فوق).
 //
 
 import SwiftUI
@@ -81,7 +81,7 @@ extension ProfileCardSection where Accessory == EmptyView {
 
 #Preview {
     ScrollView {
-        LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+        LazyVStack(spacing: 0) {
             ProfileCardSection(icon: "star", title: "عنوان القسم") {
                 Text(verbatim: "المحتوى").foregroundStyle(SalisColors.indigo50)
             }

@@ -10,6 +10,7 @@ import SwiftUI
 
 struct HomeView: View {
     @State private var viewModel = HomeViewModel()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack(path: $viewModel.path) {
@@ -29,6 +30,14 @@ struct HomeView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(SalisRadius.sheet)
+        }
+        // نحدّث الأيام لما يرجع للتطبيق (ممكن صار يوم جديد)…
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { viewModel.refreshWeek() }
+        }
+        // …ولما يرجع للهوم من لعبة (عشان يتحول اليوم أصفر)
+        .onChange(of: viewModel.path) { _, path in
+            if path.isEmpty { viewModel.refreshWeek() }
         }
         .environment(\.layoutDirection, .rightToLeft)
         
@@ -77,6 +86,13 @@ struct HomeView: View {
             } else if kind == .fire {
                 // ديوانية سلس (لمياء)
                 DiwaniyaFlowView(onClose: { viewModel.path.removeAll() })
+                    .toolbar(.hidden, for: .navigationBar)
+            } else if kind == .plane {
+                // لعبة العصفور (جمانة)
+                MountainGameView()
+            } else if kind == .road {
+                // طريق الجُمل (رغد)
+                CarGameFlow(onClose: { viewModel.path.removeAll() })
                     .toolbar(.hidden, for: .navigationBar)
             } else {
                 let game = viewModel.games.first { $0.kind == kind }
