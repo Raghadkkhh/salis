@@ -82,6 +82,8 @@ struct TabooFlowView: View {
         // Every button in the game gives a light tap (haptics team rule).
         // Choices (ratings, who goes next) use .plain + their own .selection instead.
         .buttonStyle(GroupTapStyle())
+        // First time in this game: "الشروط والأحكام" (mentor: real people talk here)
+        .groupRulesGate(key: GroupRules.tabooKey, onNotNow: onClose)
     }
 
     private func go(_ next: Step) {

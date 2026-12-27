@@ -44,6 +44,8 @@ struct DiwaniyaFlowView: View {
         }
         // Every button gives a light tap (haptics team rule)
         .buttonStyle(GroupTapStyle())
+        // First time in this game: "الشروط والأحكام" (mentor: real people talk here)
+        .groupRulesGate(key: GroupRules.diwaniyaKey, onNotNow: onClose)
     }
 
     private func go(_ next: Step) {
