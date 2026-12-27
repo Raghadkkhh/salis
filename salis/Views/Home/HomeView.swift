@@ -19,17 +19,34 @@ struct HomeView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.hidden)
+            // Haptics: swiping to another game = selection
+            .sensoryFeedback(.selection, trigger: viewModel.selectedIndex)
             .background { HomeBackground() }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: HomeRoute.self) { route in
                 destination(for: route)
             }
         }
+        // Haptics (team rule): every button = a light tap
+        .buttonStyle(GroupTapStyle())
         .sheet(isPresented: $viewModel.isAboutPresented) {
             AboutSheetView()
+                .buttonStyle(GroupTapStyle())
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(SalisRadius.sheet)
+        }
+        // الألعاب الفردية (العصفور والسيارة) ملء الشاشة
+        .fullScreenCover(
+            isPresented: Binding(
+                get: { viewModel.soloGame != nil },
+                set: { if !$0 { viewModel.soloGame = nil } }
+            ),
+            onDismiss: { viewModel.refreshWeek() }
+        ) {
+            soloGameView
+                .preferredColorScheme(.dark)
+                .buttonStyle(GroupTapStyle())   // light tap on every button
         }
         // نحدّث الأيام لما يرجع للتطبيق (ممكن صار يوم جديد)…
         .onChange(of: scenePhase) { _, phase in
@@ -73,14 +90,34 @@ struct HomeView: View {
         }
     }
 
+    // MARK: - الألعاب الفردية
+
+    @ViewBuilder
+    private var soloGameView: some View {
+        if viewModel.soloGame == .plane {
+            // لعبة العصفور (جمانة) — زر الرجوع فيها يسكّرها (dismiss)
+            MountainGameView()
+        } else if viewModel.soloGame == .road {
+            // طريق الجُمل (رغد)
+            CarGameFlow(onClose: { viewModel.soloGame = nil })
+                .environment(\.layoutDirection, .rightToLeft)
+        }
+    }
+
     // MARK: - التنقل (شاشات مؤقتة لين تجهز)
 
     @ViewBuilder
     private func destination(for route: HomeRoute) -> some View {
         switch route {
         case .gameIntro(let kind):
-            if kind == .plane {
-                MountainGameView()
+            // قول بس لا تقول (لمياء) — تفتح اللعبة، و✕/رجوع يرجع للرئيسية
+            if kind == .taboo {
+                TabooFlowView(onClose: { viewModel.path.removeAll() })
+                    .toolbar(.hidden, for: .navigationBar)
+            } else if kind == .fire {
+                // ديوانية سلس (لمياء)
+                DiwaniyaFlowView(onClose: { viewModel.path.removeAll() })
+                    .toolbar(.hidden, for: .navigationBar)
             } else {
                 let game = viewModel.games.first { $0.kind == kind }
                 PlaceholderScreen(title: Text(game?.title ?? "اللعبة"))
@@ -145,7 +182,7 @@ struct HomeTopBar: View {
                     Circle().strokeBorder(SalisColors.yellow500, lineWidth: SalisBorder.selected)
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(GroupTapStyle())
         .accessibilityLabel(Text("الملف الشخصي", comment: "زر الأفاتار في الهوم — يفتح الملف الشخصي"))
     }
 
@@ -166,7 +203,7 @@ struct HomeTopBar: View {
                 .frame(width: SalisSize.minTouchTarget, height: SalisSize.minTouchTarget)
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(GroupTapStyle())
         .accessibilityLabel(Text("عن سلس", comment: "زر المعلومات في الهوم — يفتح شيت عن سلس"))
     }
 }

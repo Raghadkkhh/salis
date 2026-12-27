@@ -1,0 +1,244 @@
+//
+//  TabooGameView.swift
+//  salis
+//
+//  Picks the right screen for whose turn it is, on this phone:
+//  my turn → 10-B (TabooMyTurnView), someone else's → 10-C (TabooOthersTurnView).
+//  When a turn ends: 15 seconds to talk about it (10-G, anyone can skip), then a random
+//  player who hasn't explained yet gets the turn ("دورك!" popup, 10-F), and only then
+//  their timer starts. Game Center will send all of this to the other phones later.
+//
+
+import SwiftUI
+
+struct TabooGameView: View {
+
+    /// Everyone in the room now (fewer after "نلعب مرة ثانية" if some left).
+    @State private var players: [LobbyPlayer]
+    var totalSeconds: Int
+    /// Called when the game ends (everyone had a turn) or I leave. Opens 10-E.
+    var onFinish: (TabooSessionResult) -> Void
+
+    init(players: [LobbyPlayer] = TabooGameView.samplePlayers(me: 0),
+         totalSeconds: Int = 180,
+         onFinish: @escaping (TabooSessionResult) -> Void = { _ in }) {
+        self._players = State(initialValue: players)
+        let first = players.indices.randomElement() ?? 0
+        self._turnIndex = State(initialValue: first)
+        // The game opens with "دورك!" / "الدور على …" for whoever was picked first
+        self._handoff = State(initialValue: players.isEmpty ? nil : players[first])
+        self.totalSeconds = totalSeconds
+        self.onFinish = onFinish
+    }
+
+    /// Who explains now. The first one is random too (set in init).
+    @State private var turnIndex: Int
+    /// Goes up at the start of every turn, so each turn's screen (and timer) starts fresh.
+    @State private var turnNumber = 0
+    @State private var points: [UUID: Int] = [:]
+    @State private var latestGuess: TabooGuess?
+    @State private var turnsPlayed = 0
+    @State private var played: Set<Int> = []   // who already explained
+    @State private var startDate = Date()
+    @State private var didFinish = false
+    /// Who explains next, shown for 2 seconds before their turn starts.
+    @State private var handoff: LobbyPlayer?
+    /// The talk break after a turn (10-G): who just explained.
+    @State private var breakAfter: LobbyPlayer?
+    /// Words guessed in the turn that is playing now.
+    @State private var turnWords = 0
+    @State private var turnEnded = false
+    /// 10-H: everyone had a turn; play again or end.
+    @State private var showGameOver = false
+    /// Words I guessed in earlier games of this session (before "نلعب مرة ثانية").
+    @State private var myEarlierWords = 0
+    /// For now one other player has their mic off, to show the badge. Game Center will send the real ones.
+    @State private var mutedIDs: Set<UUID> = []
+    /// The 112 words in a random order, shuffled again at the start of every turn.
+    @State private var deck: [TabooWord] = TabooWordList.all.shuffled()
+
+    private var meIndex: Int { players.firstIndex(where: \.isMe) ?? 0 }
+
+    var body: some View {
+        ZStack {
+            if handoff != nil {
+                // Between turns: nothing behind the popup, so no timer runs early
+                GroupBackground()
+            } else if turnIndex == meIndex {
+                TabooMyTurnView(
+                    players: players,
+                    words: deck,
+                    totalSeconds: totalSeconds,
+                    onExit: finish,
+                    onGuessed: { player, _ in
+                        points[player.id, default: 0] += 1
+                        turnWords += 1
+                    },
+                    onTimeUp: endTurn,
+                    mutedIDs: mutedIDs
+                )
+                .id(turnNumber)
+                .transition(.opacity)
+            } else {
+                TabooOthersTurnView(
+                    players: players,
+                    explainerIndex: turnIndex,
+                    points: points,
+                    latestGuess: latestGuess,
+                    totalSeconds: totalSeconds,
+                    onExit: finish,
+                    onTimeUp: endTurn,
+                    mutedIDs: mutedIDs
+                )
+                .id(turnNumber)
+                .transition(.opacity)
+            }
+
+            if let breakAfter {
+                TabooDiscussionBreak(explainer: breakAfter, wordsGuessed: turnWords,
+                                     onDone: startNextTurn)
+                    .transition(.opacity)
+                    .zIndex(1)
+            }
+
+            if showGameOver {
+                TabooGameOver(players: players,
+                              myWords: points[players[meIndex].id] ?? 0,
+                              onPlayAgain: playAgain,
+                              onEnd: finish)
+                    .transition(.opacity)
+                    .zIndex(1)
+            }
+
+            if let handoff {
+                TabooTurnHandoff(player: handoff, isMe: handoff.isMe)
+                    .transition(.opacity)
+                    .zIndex(1)
+            }
+        }
+        .task(id: turnNumber) { await pretendGuesses() }
+        .task { await showFirstTurn() }
+        .onAppear {
+            if let someone = players.filter({ !$0.isMe }).randomElement() { mutedIDs = [someone.id] }
+        }
+    }
+
+    /// For now: while someone else explains, a player guesses right every 6 seconds
+    /// (me first, so I can see "+١ لك"). Game Center will send the real guesses.
+    private func pretendGuesses() async {
+        guard turnNumber > 0, turnIndex != meIndex else { return }
+        var guessers = players.indices.filter { $0 != turnIndex }
+        if let mine = guessers.firstIndex(of: meIndex) { guessers.insert(guessers.remove(at: mine), at: 0) }
+        var elapsed = 0, k = 0
+        while elapsed + 6 < totalSeconds {
+            try? await Task.sleep(for: .seconds(6))
+            if Task.isCancelled { return }
+            elapsed += 6
+            let player = players[guessers[k % guessers.count]]
+            let word = deck[k % max(deck.count, 1)]
+            k += 1
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) {
+                points[player.id, default: 0] += 1
+            }
+            turnWords += 1
+            latestGuess = TabooGuess(playerID: player.id, word: word)
+        }
+    }
+
+    /// I leave (exit dialog or "ننهي اللعبة"): opens the result screen (10-E).
+    private func finish() {
+        guard !didFinish else { return }
+        didFinish = true
+        let me = players[meIndex]
+        let minutes = max(1, Int(Date().timeIntervalSince(startDate) / 60))
+        onFinish(TabooSessionResult(minutes: minutes,
+                                    wordsIGuessed: myEarlierWords + (points[me.id] ?? 0),
+                                    rounds: max(turnsPlayed, 1)))
+    }
+
+    /// Time is up for the one explaining: wait a moment, then the talk break (or the end).
+    private func endTurn() {
+        guard !turnEnded else { return }
+        turnEnded = true
+        turnsPlayed += 1
+        played.insert(turnIndex)
+        let explainer = players[turnIndex]
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            if played.count >= players.count {
+                withAnimation(.easeOut(duration: 0.25)) { showGameOver = true }
+                return
+            }
+            withAnimation(.easeOut(duration: 0.25)) { breakAfter = explainer }
+        }
+    }
+
+    /// The first popup: 2 seconds, then the first turn (and its timer) starts.
+    private func showFirstTurn() async {
+        guard turnNumber == 0, handoff != nil else { return }
+        try? await Task.sleep(for: .seconds(2))
+        withAnimation(.easeInOut(duration: 0.4)) {
+            turnNumber = 1
+            handoff = nil
+        }
+    }
+
+    /// "نلعب مرة ثانية": same room, only the players who stayed, a random first explainer.
+    private func playAgain(with stayers: [LobbyPlayer]) {
+        let me = players[meIndex]
+        myEarlierWords += points[me.id] ?? 0
+        withAnimation(.easeOut(duration: 0.25)) {
+            showGameOver = false
+            players = stayers
+            turnIndex = 0
+            points = [:]
+            latestGuess = nil
+            played = []
+        }
+        startNextTurn()
+    }
+
+    /// After the talk break: a random player who hasn't explained yet goes next.
+    private func startNextTurn() {
+        let left = players.indices.filter { !played.contains($0) }
+        guard let index = left.randomElement() else { finish(); return }
+        withAnimation(.easeOut(duration: 0.25)) {
+            breakAfter = nil
+            handoff = players[index]
+        }
+        // Show "دورك!" / "الدور على …" for 2 seconds, then start the new turn
+        // (so the popup doesn't eat the new explainer's time).
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            deck = TabooWordList.all.shuffled()
+            withAnimation(.easeInOut(duration: 0.4)) {
+                turnWords = 0
+                turnEnded = false
+                turnIndex = index
+                turnNumber += 1
+                handoff = nil
+            }
+        }
+    }
+
+    /// Five sample players; `me` says which one holds this phone.
+    static func samplePlayers(me: Int) -> [LobbyPlayer] {
+        let list: [(String, Avatar)] = [("ريم", .girlLongHair), ("سلطان", .boyShemagh), ("نورة", .girlHijab),
+                                        ("عبدالله", .boyGlasses), ("هيا", .girlHeadphones)]
+        return list.enumerated().map { i, item in
+            LobbyPlayer(name: item.0, isMe: i == me, isReady: true, avatar: item.1)
+        }
+    }
+}
+
+#Preview("جوال ريم") {
+    TabooGameView(totalSeconds: 15)
+        .environment(\.layoutDirection, .rightToLeft)
+        .preferredColorScheme(.dark)
+}
+
+#Preview("جوال سلطان") {
+    TabooGameView(players: TabooGameView.samplePlayers(me: 1), totalSeconds: 15)
+        .environment(\.layoutDirection, .rightToLeft)
+        .preferredColorScheme(.dark)
+}

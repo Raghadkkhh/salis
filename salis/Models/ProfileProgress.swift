@@ -18,7 +18,7 @@ struct ProfileProgress: Equatable {
     var sentencesGameStars = 0
     /// الأيام اللي دخل فيها هالأسبوع: 0 = السبت … 6 = الجمعة
     var playedDays: Set<Int> = []
-    /// عدد الأيام المتتالية (بالتواريخ الحقيقية — يحسبها DailyActivity)
+    /// كم يوم لعب هالأسبوع (تبدأ من جديد كل سبت)
     var streakDays = 0
     /// عدد الجلسات الجماعية اللي جاوب بعدها على أسئلة التقييم
     var groupSessionsCount = 0
@@ -117,6 +117,27 @@ struct SampleProfileProgress: ProfileProgressProviding {
     }
 }
 
+// MARK: - نجوم الألعاب الفردية (للشارات في «حسابي»)
+// العصفور (لعبة الكلمات) والسيارة (لعبة الجمل) يضيفون نجومهم لما تخلص الجولة.
+
+enum GameStars {
+    static let wordsKey = "wordsGameStars"
+    static let sentencesKey = "sentencesGameStars"
+
+    static func words(in defaults: UserDefaults = .standard) -> Int { defaults.integer(forKey: wordsKey) }
+    static func sentences(in defaults: UserDefaults = .standard) -> Int { defaults.integer(forKey: sentencesKey) }
+
+    static func addWords(_ stars: Int, in defaults: UserDefaults = .standard) {
+        guard stars > 0 else { return }
+        defaults.set(words(in: defaults) + stars, forKey: wordsKey)
+    }
+
+    static func addSentences(_ stars: Int, in defaults: UserDefaults = .standard) {
+        guard stars > 0 else { return }
+        defaults.set(sentences(in: defaults) + stars, forKey: sentencesKey)
+    }
+}
+
 // MARK: - الأيام اللي لعب فيها المستخدم (السلسلة والتقدم الأسبوعي)
 // ⚠︎ المفتاح "practiceDays" مشترك مع الألعاب. اللعبة تنادي DailyActivity.recordPractice() لما تخلص.
 
@@ -211,8 +232,13 @@ struct ActivityProfileProgress: ProfileProgressProviding {
             .map(\.offset)
 
         return ProfileProgress(
+            wordsGameStars: GameStars.words(in: defaults),
+            sentencesGameStars: GameStars.sentences(in: defaults),
             playedDays: Set(played),
-            streakDays: DailyActivity.streak(endingOn: now, activeDays: days)
+            // السلسلة أسبوعية: كم يوم لعب هالأسبوع (السبت ← الجمعة)، وتبدأ من جديد كل أسبوع.
+            // اليوم اللي يفوته ما يصفّرها.
+            streakDays: played.count,
+            groupSessionsCount: GroupSessionStore.count()
         )
     }
 }

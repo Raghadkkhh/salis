@@ -162,7 +162,10 @@ final class AudioFeatureMonitor {
         stop()
 
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.record, mode: .measurement)
+        // playAndRecord (not record): with record only, iOS blocks the bump vibration
+        try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker])
+        // Haptics must still work while the mic records (iOS turns them off by default)
+        try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
         try session.setActive(true)
 
         let (stream, continuation) = AsyncStream.makeStream(of: FrameFeatures.self)

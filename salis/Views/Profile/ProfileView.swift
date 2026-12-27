@@ -192,7 +192,7 @@ struct ProfileTopBar: View {
                         .frame(width: SalisSize.minTouchTarget, height: SalisSize.minTouchTarget)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(GroupTapStyle())
                 .accessibilityLabel(Text("رجوع", comment: "زر الرجوع في صفحة الحساب"))
 
                 Spacer()
@@ -239,7 +239,7 @@ struct ProfileHeader: View {
                         .overlay(Circle().strokeBorder(SalisColors.navy700, lineWidth: 4)) // ⚠︎ حلقة 4
                 }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(GroupTapStyle())
         .accessibilityLabel(Text("غيّر الشخصية", comment: "زر تغيير الأفاتار في صفحة الحساب"))
         .accessibilityValue(Text(avatar.accessibilityName))
     }
@@ -269,7 +269,7 @@ struct ProfileHeader: View {
                     .frame(width: SalisSize.minTouchTarget, height: SalisSize.minTouchTarget)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(GroupTapStyle())
             .accessibilityLabel(Text("عدّل الاسم", comment: "زر تعديل الاسم في صفحة الحساب"))
         }
         // نفس عرض القلم من الجهة الثانية عشان الاسم يبقى في النص

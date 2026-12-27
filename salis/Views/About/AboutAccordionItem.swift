@@ -74,7 +74,7 @@ struct AboutAccordionItem: View {
             .frame(minHeight: SalisSize.primaryButtonHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(GroupTapStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(section.title))
         .accessibilityValue(isOpen

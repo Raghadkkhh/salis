@@ -141,7 +141,7 @@ struct AvatarPickerOverlay: View {
                     )
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(GroupTapStyle())
         // يكبر ويوضح وهو يقرب من النص — مع الإصبع
         .scrollTransition(.interactive, axis: .horizontal) { content, phase in
             content
@@ -162,6 +162,7 @@ struct AvatarPickerOverlay: View {
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: selected)
+        .sensoryFeedback(.selection, trigger: selected)
         .accessibilityHidden(true)
     }
 }
@@ -243,7 +244,10 @@ struct RenameOverlay: View {
             }
             .font(SalisFont.button)
             .foregroundStyle(SalisColors.indigo50)
-            .multilineTextAlignment(.leading) // في RTL = يمين، حتى لو الخانة فاضية
+            // النص الباهت والكتابة يمين دايماً: نثبّت الخانة على اتجاه واحد ونحاذي يمين فعلياً
+            // (قبل: النص الباهت يطلع يسار والكتابة يمين)
+            .multilineTextAlignment(.trailing)
+            .environment(\.layoutDirection, .leftToRight)
             .tint(SalisColors.yellow500) // لون المؤشر
             .focused($isFocused)
             .autocorrectionDisabled()
@@ -261,7 +265,7 @@ struct RenameOverlay: View {
                         .frame(width: SalisSize.minTouchTarget, height: SalisSize.minTouchTarget)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(GroupTapStyle())
                 .accessibilityLabel(Text("امسح الاسم", comment: "زر مسح الاسم في نافذة تعديل الاسم"))
             }
         }
@@ -290,7 +294,7 @@ struct RenameOverlay: View {
                 .background(SalisColors.yellow500.opacity(canSave ? 1 : 0.3), // ⚠︎ شفافية الحالة المعطلة
                             in: RoundedRectangle(cornerRadius: SalisRadius.button, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(GroupTapStyle())
         .disabled(!canSave)
     }
 }
@@ -313,7 +317,7 @@ private struct OverlayCloseButton: View {
                 .frame(width: SalisSize.minTouchTarget, height: SalisSize.minTouchTarget)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(GroupTapStyle())
         .accessibilityLabel(label)
     }
 }

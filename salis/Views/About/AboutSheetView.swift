@@ -115,7 +115,7 @@ struct AboutHeader: View {
                     .frame(width: SalisSize.minTouchTarget, height: SalisSize.minTouchTarget)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(GroupTapStyle())
             .accessibilityLabel(Text("إغلاق", comment: "زر إغلاق شيت عن سلس"))
         }
     }

@@ -85,6 +85,9 @@ struct CarGameFlow: View {
             CarGameView(
                 viewModel: viewModel,
                 onFinished: {
+                    // رحلتي: اليوم ينحسب، ونجوم الجمل تنضاف للشارات
+                    DailyActivity.recordPractice()
+                    GameStars.addSentences(viewModel.points)
                     if viewModel.isSingleSentence { path = [] } else { path.append(.result) }
                 },
                 onExit: { path = [] }
@@ -172,7 +175,7 @@ struct CarGamePickerView: View {
                                         .stroke(Color("Indigo500"), lineWidth: SalisBorder.regular)
                                 )
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(GroupTapStyle())
                         }
                     }
                 }

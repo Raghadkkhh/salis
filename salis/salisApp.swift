@@ -5,9 +5,9 @@ struct salisApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
-                          .preferredColorScheme(.dark)
-                          .environment(\.layoutDirection, .rightToLeft)
-                          .environment(\.locale, Locale(identifier: "ar"))
+                .preferredColorScheme(.dark)   // the app is dark only (mentor: no light mode)
+                .environment(\.layoutDirection, AppLanguage.layoutDirection)
+                .environment(\.locale, AppLanguage.locale)
         }
     }
 }
