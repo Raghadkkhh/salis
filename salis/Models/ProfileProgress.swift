@@ -18,7 +18,7 @@ struct ProfileProgress: Equatable {
     var sentencesGameStars = 0
     /// الأيام اللي دخل فيها هالأسبوع: 0 = السبت … 6 = الجمعة
     var playedDays: Set<Int> = []
-    /// عدد الأيام المتتالية (بالتواريخ الحقيقية — يحسبها DailyActivity)
+    /// كم يوم لعب هالأسبوع (تبدأ من جديد كل سبت)
     var streakDays = 0
     /// عدد الجلسات الجماعية اللي جاوب بعدها على أسئلة التقييم
     var groupSessionsCount = 0
@@ -235,7 +235,9 @@ struct ActivityProfileProgress: ProfileProgressProviding {
             wordsGameStars: GameStars.words(in: defaults),
             sentencesGameStars: GameStars.sentences(in: defaults),
             playedDays: Set(played),
-            streakDays: DailyActivity.streak(endingOn: now, activeDays: days),
+            // السلسلة أسبوعية: كم يوم لعب هالأسبوع (السبت ← الجمعة)، وتبدأ من جديد كل أسبوع.
+            // اليوم اللي يفوته ما يصفّرها.
+            streakDays: played.count,
             groupSessionsCount: GroupSessionStore.count()
         )
     }
