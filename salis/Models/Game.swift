@@ -14,7 +14,7 @@ import SwiftUI
 
 /// الألعاب الأربع بنفس ترتيب الكاروسيل (الأولى على اليمين لأن الشاشة RTL)
 enum GameKind: String, CaseIterable, Identifiable, Hashable {
-    case plane   // ممر الكلمات
+    case plane   // هضبة الكلمات
     case road    // طريق الجُمل
     case taboo   // قول بس لا تقول
     case fire    // ديوانية سلس
@@ -57,11 +57,11 @@ extension Game {
     static let all: [Game] = [
         Game(
             kind: .plane,
-            title: LocalizedStringResource("ممر الكلمات", comment: "عنوان لعبة الطيارة"),
-            description: LocalizedStringResource("وجّه العصفور بصوتك، وابدأ كل كلمة بهدوء", comment: "وصف لعبة ممر الكلمات"),
+            title: LocalizedStringResource("هضبة الكلمات", comment: "عنوان لعبة الطيارة"),
+            description: LocalizedStringResource("وجّه العصفور بصوتك، وابدأ كل كلمة بهدوء", comment: "وصف لعبة هضبة الكلمات"),
             mode: .solo,
             chips: [
-                LocalizedStringResource("٥ كلمات", comment: "عدد كلمات لعبة ممر الكلمات")
+                LocalizedStringResource("٥ تكرارات", comment: "عدد كلمات لعبة هضبة الكلمات")
             ]
         ),
         Game(

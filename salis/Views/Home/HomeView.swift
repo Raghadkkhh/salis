@@ -79,8 +79,12 @@ struct HomeView: View {
     private func destination(for route: HomeRoute) -> some View {
         switch route {
         case .gameIntro(let kind):
-            let game = viewModel.games.first { $0.kind == kind }
-            PlaceholderScreen(title: Text(game?.title ?? "اللعبة"))
+            if kind == .plane {
+                MountainGameView()
+            } else {
+                let game = viewModel.games.first { $0.kind == kind }
+                PlaceholderScreen(title: Text(game?.title ?? "اللعبة"))
+            }
         case .profile:
             ProfileView()
         }
