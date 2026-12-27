@@ -25,7 +25,7 @@ final class AppViewModel {
 
     private let storage: OnboardingStorage
 
-    /// First launch opens on أهلا, returning users open on home.
+    /// First launch opens on onboarding (الدعاء), returning users open on home.
     init(storage: OnboardingStorage = OnboardingStorage()) {
         self.storage = storage
         let saved = storage.load()
@@ -36,14 +36,6 @@ final class AppViewModel {
         } else {
             self.phase = .home
         }
-    }
-
-    /// Temporary, for testing: forget onboarding and show it again.
-    func resetOnboarding() {
-        storage.clear()
-        profile = nil
-        onboarding = makeOnboarding()
-        show(.onboarding)
     }
 
     private func makeOnboarding() -> OnboardingViewModel {
@@ -73,28 +65,14 @@ final class AppViewModel {
 final class OnboardingViewModel {
 
     enum Step {
-        case welcome
         case prayer
         case beforeWeStart
         case goals
     }
 
-    private(set) var step: Step = .welcome
+    private(set) var step: Step = .prayer
 
     // MARK: Content
-
-    struct Highlight: Identifiable {
-        let id: Int
-        let title: LocalizedStringResource
-        let color: Color
-    }
-
-    /// The three chips on 0-A.
-    let highlights: [Highlight] = [
-        Highlight(id: 0, title: L10n.Welcome.highlightSolo, color: Color.coral500),
-        Highlight(id: 1, title: L10n.Welcome.highlightGroup, color: Color.yellow500),
-        Highlight(id: 2, title: L10n.Welcome.highlightProgress, color: Color.indigo200)
-    ]
 
     let phrases = VersePhrase.all
     let goals = Goal.allCases
@@ -107,7 +85,6 @@ final class OnboardingViewModel {
     /// 0-C: how many yellow phrases and grey meanings are showing.
     private(set) var visiblePhrases = 0
     private(set) var visibleMeanings = 0
-    var allCardsShown: Bool { visibleMeanings == phrases.count }
 
     /// 0-D: picked goals.
     private(set) var selectedGoals: Set<Goal> = []
@@ -120,12 +97,6 @@ final class OnboardingViewModel {
 
     init(onFinish: @escaping ([Goal]) -> Void) {
         self.onFinish = onFinish
-    }
-
-    // MARK: 0-A أهلا
-
-    func startTapped() {
-        go(to: .prayer)
     }
 
     // MARK: 0-B الدعاء

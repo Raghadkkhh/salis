@@ -45,7 +45,6 @@ enum SalisSize {
 
 /// ✓ نفس العنصر = نفس الزاوية   ✕ كل كرت بزاوية مختلفة
 enum SalisRadius {
-    static let none: CGFloat = 0
     static let xs:   CGFloat = 4
     /// رقم · 8
     static let badge:  CGFloat = 8
@@ -81,7 +80,53 @@ enum SalisIcon {
     static let large: CGFloat = 24
     /// خلفية زر الأيقونة · أبيض شفاف ١٠٪
     static let buttonBackgroundOpacity: Double = 0.1
+}
 
-    /// الرسومات (القصص) · من 120 إلى 240
-    static let illustrationRange: ClosedRange<CGFloat> = 120...240
+// MARK: - ٠٢ الخطوط (مبنية على Text Styles عشان Dynamic Type)
+
+/// استخدميها هكذا: `.font(SalisFont.title)`
+enum SalisFont {
+    /// العنوان الكبير · 34 · Bold — مثال: «جاهز نتمرن اليوم؟»
+    static let largeTitle = Font.system(.largeTitle, weight: .bold)
+
+    /// عنوان الشاشة · 28 · Bold — مثال: «جاهز نتمرن اليوم؟» في الهوم
+    static let title1 = Font.system(.title, weight: .bold)
+
+    /// عنوان · 22 · Semibold — مثال: «ممر الكلمات»
+    static let title = Font.system(.title2, weight: .semibold)
+
+    /// عنوان فرعي · 20 · Semibold — مثال: «كيف تلعب؟»
+    static let subtitle = Font.system(.title3, weight: .semibold)
+
+    /// النص · 17 · Regular — مثال: «وجّه العصفور بصوتك…»
+    static let body = Font.system(.body, weight: .regular)
+
+    /// نص ثانوي · 15 · Regular — مثال: «ابدأ الصوت تدريجيًا وبلطف.»
+    static let secondary = Font.system(.subheadline, weight: .regular)
+
+    /// تعليق · 13 · Regular — مثال: «٥ كلمات · مستوى سهل»
+    static let caption = Font.system(.footnote, weight: .regular)
+
+    /// نص الأزرار · 17 · Semibold
+    static let button = Font.system(.body, weight: .semibold)
+}
+
+// القاعدة: الوزن = التركيز.
+// ✓ ركّز على شي واحد بالبولد   ✕ كل شي بولد
+
+// MARK: - مسميات الأزرار
+
+enum SalisButtonLabel {
+    /// بداية لعبة
+    static let start = LocalizedStringResource("انطلق", comment: "زر: بداية لعبة")
+    /// الخطوة الجاية
+    static let next = LocalizedStringResource("كمّل", comment: "زر: الخطوة الجاية")
+    /// حفظ التقييم
+    static let saveAndContinue = LocalizedStringResource("احفظ وكمّل", comment: "زر: حفظ التقييم")
+    /// إعادة اللعبة
+    static let playAgain = LocalizedStringResource("العب مرة ثانية", comment: "زر: إعادة اللعبة")
+    /// الرجوع للعبة من نافذة الخروج
+    static let continuePlaying = LocalizedStringResource("كمّل اللعب", comment: "زر: الرجوع للعبة من نافذة الخروج")
+    /// أول شاشة في التطبيق
+    static let letsBegin = LocalizedStringResource("يلا نبدأ", comment: "زر: أول شاشة في التطبيق")
 }

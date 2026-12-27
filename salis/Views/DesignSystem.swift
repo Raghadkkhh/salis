@@ -127,33 +127,6 @@ struct BottomButton: View {
     }
 }
 
-// MARK: - Chip (welcome screen)
-
-struct TagChip: View {
-    let title: LocalizedStringResource
-    let dot: Color
-
-    var body: some View {
-        HStack(spacing: 7) {
-            Circle()
-                .fill(dot)
-                .frame(width: 7, height: 7)
-                .accessibilityHidden(true)
-            Text(title)
-                .font(AppFont.text(.caption, .medium))
-                .foregroundStyle(Color.indigo50)
-        }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 8)
-        .frame(minHeight: 33)
-        .background(
-            Capsule()
-                .fill(Color.navy700)
-                .overlay(Capsule().stroke(Color.indigo500, lineWidth: 1))
-        )
-    }
-}
-
 // MARK: - Checkbox (goal rows)
 
 struct GoalCheckbox: View {
@@ -181,15 +154,6 @@ struct GoalCheckbox: View {
 }
 
 // MARK: - Backgrounds
-
-/// Splash, welcome and home: solid navy.
-struct WelcomeBackground: View {
-    var body: some View {
-        Color.navy800
-            .ignoresSafeArea()
-            .accessibilityHidden(true)
-    }
-}
 
 /// 0-B, 0-C, 0-D: purple top, navy middle, warm dark bottom, pink glow left, blue glow right.
 struct GlowBackground: View {

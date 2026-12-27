@@ -53,29 +53,3 @@ enum SalisColors {
     static let welcomeTop    = Color("WelcomeTop")
     static let welcomeBottom = Color("WelcomeBottom")
 }
-
-// MARK: - Gradients (التدرجات الجاهزة)
-
-extension SalisColors {
-
-    /// خلفية شاشة الترحيب
-    static let welcomeGradient = LinearGradient(
-        colors: [welcomeTop, welcomeBottom],
-        startPoint: .top,
-        endPoint: .bottom
-    )
-
-    /// خلفية التوهج العامة
-    static let glowGradient = LinearGradient(
-        colors: [glowTop, glowBottom],
-        startPoint: .top,
-        endPoint: .bottom
-    )
-
-    /// توهج دافئ (بنفسجي → وردي)
-    static let warmGlowGradient = LinearGradient(
-        colors: [glowPlum, glowRose],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
-}
