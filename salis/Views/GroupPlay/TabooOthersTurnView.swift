@@ -8,15 +8,6 @@
 
 import SwiftUI
 
-/// Someone guessed the word: who, and which word (Game Center will send this).
-struct TabooGuess: Identifiable, Equatable {
-    let id = UUID()
-    let playerID: UUID
-    let word: TabooWord
-
-    static func == (a: TabooGuess, b: TabooGuess) -> Bool { a.id == b.id }
-}
-
 struct TabooOthersTurnView: View {
 
     /// Everyone in the room. isMe is me (the one holding this phone).

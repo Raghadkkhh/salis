@@ -9,14 +9,6 @@
 import SwiftUI
 import AVFAudio
 
-// MARK: - Word card model (sample data until CloudKit TabooCard is connected)
-
-struct TabooWord: Identifiable {
-    let id = UUID()
-    let word: String
-    let forbidden: [String]
-}
-
 // MARK: - Screen
 
 struct TabooMyTurnView: View {
@@ -458,137 +450,6 @@ struct TabooMyTurnView: View {
     }
 }
 
-// MARK: - Mic off badge (same as the Diwaniya)
-
-/// Small mic-slash circle on the picture of someone whose mic is off.
-struct MicOffBadge: View {
-    var body: some View {
-        Image(systemName: "mic.slash.fill")
-            .font(.system(size: 9, weight: .bold))
-            .foregroundStyle(GroupTheme.text)
-            .frame(width: 20, height: 20)
-            .background(GroupTheme.background, in: Circle())
-            .accessibilityHidden(true)
-    }
-}
-
-// MARK: - Timer ring (coral, empties as time goes, beats in the last 10 seconds)
-
-struct TimerRing: View {
-    let secondsLeft: Int
-    let totalSeconds: Int
-
-    @State private var beat = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var progress: CGFloat {
-        totalSeconds > 0 ? CGFloat(secondsLeft) / CGFloat(totalSeconds) : 0
-    }
-    private var isUrgent: Bool { secondsLeft <= 10 && secondsLeft > 0 }
-
-    private var timeText: String {
-        if secondsLeft == 0 { return "انتهى" }
-        let minutes = RoomCode.arabicDigits(String(secondsLeft / 60))
-        let seconds = RoomCode.arabicDigits(String(format: "%02d", secondsLeft % 60))
-        return "\(minutes):\(seconds)"
-    }
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .stroke(GroupTheme.background, lineWidth: 5)
-            Circle()
-                .trim(from: 0, to: progress)
-                .stroke(GroupTheme.highlight, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(.linear(duration: 1), value: secondsLeft)
-            VStack(spacing: 0) {
-                Text(timeText)
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(isUrgent || secondsLeft == 0 ? GroupTheme.highlight : GroupTheme.text)
-                    .monospacedDigit()
-                if secondsLeft > 0 {
-                    Text("باقي")
-                        .font(.system(size: 11))
-                        .foregroundStyle(GroupTheme.textHint)
-                }
-            }
-        }
-        .frame(width: 56, height: 56)
-        .scaleEffect(beat ? 1.15 : 1)
-        .rotationEffect(.degrees(beat ? -6 : 0))
-        .environment(\.layoutDirection, .leftToRight)
-        .onChange(of: secondsLeft) { _, _ in
-            guard isUrgent, !reduceMotion else { return }
-            beat = true
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.35)) { beat = false }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(secondsLeft == 0
-                            ? "انتهى الوقت"
-                            : "باقي \(secondsLeft / 60) دقيقة و\(secondsLeft % 60) ثانية")
-    }
-}
-
-// MARK: - Points badge (how many words this player guessed)
-
-struct PointsBadge: View {
-    let count: Int
-
-    var body: some View {
-        Text(RoomCode.arabicDigits(String(count)))
-            .font(.system(size: 11, weight: .bold))
-            .foregroundStyle(GroupTheme.background)
-            .contentTransition(.numericText())
-            .frame(minWidth: 20, minHeight: 20)
-            .padding(.horizontal, 2)
-            .background(GroupTheme.button, in: Capsule())
-            .overlay(Capsule().strokeBorder(GroupTheme.background, lineWidth: 2))
-    }
-}
-
-// MARK: - "+١" that floats up and fades
-
-struct PlusOneBurst: View {
-    @State private var go = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        Text("+١")
-            .font(.system(size: 17, weight: .bold))
-            .foregroundStyle(GroupTheme.button)
-            .scaleEffect(go ? 1.2 : 0.8)
-            .offset(y: go ? -30 : -6)
-            .opacity(go ? 0 : 1)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .onAppear {
-                withAnimation(.easeOut(duration: reduceMotion ? 0.3 : 1.0)) { go = true }
-            }
-    }
-}
-
-// MARK: - Forbidden word chip
-
-struct ForbiddenChip: View {
-    let text: String
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(text)
-                .font(GroupTheme.caption)
-                .foregroundStyle(GroupTheme.background)
-            Image(systemName: "nosign")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(GroupTheme.button)
-        }
-        .padding(.horizontal, 10)
-        .frame(height: 24)
-        .background(Color.white, in: Capsule())
-        .overlay(Capsule().strokeBorder(GroupTheme.chipBorder, lineWidth: GroupTheme.borderWidth))
-    }
-}
-
 // MARK: - Guesser tile
 
 private struct GuesserTile: View {
@@ -632,53 +493,6 @@ private struct GuesserTile: View {
         .accessibilityLabel(player.name)
         .accessibilityHint("يعطيه نقطة ويجيب كلمة جديدة")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
-// MARK: - Chips layout (wraps to a new line, rows centered)
-
-struct ChipsFlow: Layout {
-    var spacing: CGFloat = 8
-
-    private struct Row { var items: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
-
-    private func rows(for width: CGFloat, _ subviews: Subviews) -> [Row] {
-        var result: [Row] = []
-        var row = Row()
-        for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
-            let extra = row.items.isEmpty ? size.width : size.width + spacing
-            if row.width + extra > width, !row.items.isEmpty {
-                result.append(row)
-                row = Row(items: [index], width: size.width, height: size.height)
-            } else {
-                row.items.append(index)
-                row.width += extra
-                row.height = max(row.height, size.height)
-            }
-        }
-        if !row.items.isEmpty { result.append(row) }
-        return result
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? .infinity
-        let all = rows(for: width, subviews)
-        let height = all.reduce(0) { $0 + $1.height } + spacing * CGFloat(max(all.count - 1, 0))
-        return CGSize(width: proposal.width ?? (all.map(\.width).max() ?? 0), height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for row in rows(for: bounds.width, subviews) {
-            var x = bounds.minX + (bounds.width - row.width) / 2
-            for index in row.items {
-                let size = subviews[index].sizeThatFits(.unspecified)
-                subviews[index].place(at: CGPoint(x: x, y: y), proposal: .unspecified)
-                x += size.width + spacing
-            }
-            y += row.height + spacing
-        }
     }
 }
 

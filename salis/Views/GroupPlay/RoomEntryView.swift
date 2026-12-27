@@ -194,19 +194,6 @@ struct RoomEntryView: View {
     }
 }
 
-// MARK: - Code digits
-
-extension RoomCode {
-    /// Keeps only digits (Western or Arabic) and writes them in Arabic digits.
-    static func arabicDigits(_ text: String) -> String {
-        let arabic: [Character] = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"]
-        return String(text.compactMap { ch -> Character? in
-            if let value = ch.wholeNumberValue { return arabic[value] }
-            return nil
-        })
-    }
-}
-
 // MARK: - Code box
 
 private struct CodeBox: View {

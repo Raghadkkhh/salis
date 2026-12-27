@@ -425,11 +425,7 @@ private struct DiwaniyaSeat: View {
 
     @ViewBuilder private var muteBadge: some View {
         if muted {
-            Image(systemName: "mic.slash.fill")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(GroupTheme.text)
-                .frame(width: 20, height: 20)
-                .background(GroupTheme.background, in: Circle())
+            MicOffBadge()
                 .offset(x: -4, y: 2)
         }
     }

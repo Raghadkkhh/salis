@@ -8,13 +8,6 @@
 
 import SwiftUI
 
-/// What one game session gives the result screen.
-struct TabooSessionResult: Equatable {
-    var minutes: Int
-    var wordsIGuessed: Int
-    var rounds: Int
-}
-
 struct TabooResultView: View {
 
     var players: [LobbyPlayer]
@@ -304,48 +297,6 @@ private struct CampfireScene: View {
         let a = angles[order[i]] * .pi / 180
         let cx = w / 2, cy = h - 40
         return CGPoint(x: cx + 135 * cos(a), y: cy - 120 * sin(a))
-    }
-}
-
-struct Campfire: View {
-    @State private var flicker = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            Capsule().fill(GroupTheme.indigoLight).frame(width: 60, height: 8).rotationEffect(.degrees(12))
-            Capsule().fill(GroupTheme.indigo).frame(width: 60, height: 8).rotationEffect(.degrees(-12))
-            ZStack(alignment: .bottom) {
-                FlameShape().fill(GroupTheme.highlight).frame(width: 32, height: 50)
-                FlameShape().fill(GroupTheme.wordCard).frame(width: 15, height: 24).offset(y: -4)
-            }
-            .scaleEffect(x: 1, y: flicker ? 1.06 : 0.96, anchor: .bottom)
-            .offset(y: -6)
-        }
-        .frame(width: 70, height: 64)
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) { flicker = true }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-struct FlameShape: Shape {
-    func path(in r: CGRect) -> Path {
-        let w = r.width, h = r.height, x = r.minX, y = r.minY
-        let cy = y + h - w / 2
-        var p = Path()
-        p.move(to: CGPoint(x: x + w / 2, y: y))
-        p.addCurve(to: CGPoint(x: x + w, y: cy),
-                   control1: CGPoint(x: x + w * 0.62, y: y + h * 0.22),
-                   control2: CGPoint(x: x + w, y: y + h * 0.42))
-        p.addArc(center: CGPoint(x: x + w / 2, y: cy), radius: w / 2,
-                 startAngle: .degrees(0), endAngle: .degrees(180), clockwise: false)
-        p.addCurve(to: CGPoint(x: x + w / 2, y: y),
-                   control1: CGPoint(x: x, y: y + h * 0.42),
-                   control2: CGPoint(x: x + w * 0.38, y: y + h * 0.22))
-        return p
     }
 }
 

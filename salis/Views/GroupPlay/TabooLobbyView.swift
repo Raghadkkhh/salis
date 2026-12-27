@@ -8,27 +8,6 @@
 
 import SwiftUI
 
-// MARK: - Model (sample data until Game Center is connected)
-
-struct LobbyPlayer: Identifiable {
-    let id = UUID()
-    let name: String
-    let isMe: Bool
-    let isReady: Bool
-    let avatar: Avatar
-}
-
-// MARK: - Room code
-
-enum RoomCode {
-    /// A random 4-digit code (1000 to 9999), written in Arabic digits, e.g. ٤٨٢٧.
-    static func make() -> String {
-        let number = Int.random(in: 1000...9999)
-        let arabicDigits: [Character] = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"]
-        return String(String(number).map { arabicDigits[Int(String($0))!] })
-    }
-}
-
 // MARK: - Screen
 
 struct TabooLobbyView: View {
@@ -44,7 +23,6 @@ struct TabooLobbyView: View {
     var maxPlayers: Int
 
     var onBack: () -> Void
-    var onInvite: () -> Void
     var onStart: () -> Void
 
     init(roomCode: String? = nil,
@@ -56,14 +34,12 @@ struct TabooLobbyView: View {
          ],
          maxPlayers: Int = 6,
          onBack: @escaping () -> Void = {},
-         onInvite: @escaping () -> Void = {},
          onStart: @escaping () -> Void = {}) {
         self.roomCode = roomCode
         self.isHost = isHost
         self.players = players
         self.maxPlayers = maxPlayers
         self.onBack = onBack
-        self.onInvite = onInvite
         self.onStart = onStart
     }
 
@@ -238,54 +214,6 @@ struct TabooLobbyView: View {
     }
 }
 
-// MARK: - Background (gradient + soft glows, no stars)
-
-struct GroupBackground: View {
-    var body: some View {
-        ZStack {
-            LinearGradient(
-                stops: [
-                    .init(color: GroupTheme.glowTop, location: 0),
-                    .init(color: GroupTheme.background, location: 0.45),
-                    .init(color: GroupTheme.glowBottom, location: 1)
-                ],
-                startPoint: .top, endPoint: .bottom
-            )
-            Circle().fill(GroupTheme.highlight.opacity(0.35))
-                .frame(width: 260).blur(radius: 120)
-                .offset(x: -140, y: -300)
-            Circle().fill(GroupTheme.indigo.opacity(0.6))
-                .frame(width: 300).blur(radius: 140)
-                .offset(x: 160, y: 120)
-            Circle().fill(GroupTheme.button.opacity(0.18))
-                .frame(width: 220).blur(radius: 120)
-                .offset(x: -120, y: 380)
-        }
-        .ignoresSafeArea()
-    }
-}
-
-// MARK: - Icon button (style guide 06)
-
-struct IconButton: View {
-    let systemName: String
-    var iconSize: CGFloat = GroupTheme.iconSize
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                // Same as the back button in the solo games (style guide: 20pt, Indigo50)
-                .font(.system(size: iconSize, weight: .semibold))
-                .foregroundStyle(GroupTheme.textOnCard)
-                .frame(width: GroupTheme.iconButtonSize, height: GroupTheme.iconButtonSize)
-                .background(GroupTheme.iconButtonFill, in: Circle())
-                .frame(width: GroupTheme.minTouchSize, height: GroupTheme.minTouchSize)
-                .contentShape(Rectangle())
-        }
-    }
-}
-
 // MARK: - Player slots
 
 private struct PlayerSlot: View {
@@ -404,33 +332,6 @@ private struct RuleIcon: Shape {
             path.addLine(to: p(15, 2))
         }
         return path
-    }
-}
-
-// MARK: - Cards illustration (two cream cards with "?")
-
-struct CardsIllustration: View {
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(GroupTheme.button)
-                .frame(width: 56, height: 72)
-                .rotationEffect(.degrees(6))
-                .offset(x: 8)
-            RoundedRectangle(cornerRadius: 8)
-                .fill(GroupTheme.cream)
-                .frame(width: 56, height: 72)
-                .rotationEffect(.degrees(-4))
-                .overlay(
-                    Text("؟")
-                        .font(.system(size: 24, weight: .bold))
-                        .foregroundStyle(GroupTheme.background)
-                        .rotationEffect(.degrees(-4))
-                )
-        }
-        .frame(width: 80, height: 84)
-        .environment(\.layoutDirection, .leftToRight) // keep the yellow card behind on the right
-        .accessibilityHidden(true)
     }
 }
 

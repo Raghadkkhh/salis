@@ -13,7 +13,6 @@ import SwiftUI
 
 struct GroupRulesView: View {
     var onAgree: () -> Void = {}
-    var onNotNow: () -> Void = {}
 
     @State private var appeared = false
     @State private var ticked = false
@@ -131,11 +130,9 @@ enum GroupRules {
 }
 
 private struct GroupRulesGate: ViewModifier {
-    var onNotNow: () -> Void
     @AppStorage private var agreed: Bool
 
-    init(key: String, onNotNow: @escaping () -> Void) {
-        self.onNotNow = onNotNow
+    init(key: String) {
         self._agreed = AppStorage(wrappedValue: false, key)
     }
 
@@ -144,8 +141,7 @@ private struct GroupRulesGate: ViewModifier {
             content
             if !agreed {
                 GroupRulesView(
-                    onAgree: { withAnimation(.easeInOut(duration: 0.3)) { agreed = true } },
-                    onNotNow: onNotNow
+                    onAgree: { withAnimation(.easeInOut(duration: 0.3)) { agreed = true } }
                 )
                 .transition(.opacity)
                 .zIndex(10)
@@ -157,14 +153,14 @@ private struct GroupRulesGate: ViewModifier {
 extension View {
     /// Covers a group game with "الشروط والأحكام" until the person agrees
     /// (once per game, per phone). key: GroupRules.tabooKey or GroupRules.diwaniyaKey.
-    func groupRulesGate(key: String, onNotNow: @escaping () -> Void) -> some View {
-        modifier(GroupRulesGate(key: key, onNotNow: onNotNow))
+    func groupRulesGate(key: String) -> some View {
+        modifier(GroupRulesGate(key: key))
     }
 }
 
 #Preview("الشروط والأحكام") {
     TabooLobbyView()
-        .groupRulesGate(key: "preview.rules", onNotNow: {})
+        .groupRulesGate(key: "preview.rules")
         .environment(\.layoutDirection, .rightToLeft)
         .preferredColorScheme(.dark)
 }
