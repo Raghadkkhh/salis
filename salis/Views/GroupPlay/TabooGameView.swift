@@ -55,7 +55,7 @@ struct TabooGameView: View {
     /// For now one other player has their mic off, to show the badge. Game Center will send the real ones.
     @State private var mutedIDs: Set<UUID> = []
     /// The 112 words in a random order, shuffled again at the start of every turn.
-    @State private var deck: [TabooWord] = TabooWordList.all.shuffled()
+    @State private var deck: [TabooWord] = CloudContent.tabooWords.shuffled()
 
     private var meIndex: Int { players.firstIndex(where: \.isMe) ?? 0 }
 
@@ -210,7 +210,7 @@ struct TabooGameView: View {
         // (so the popup doesn't eat the new explainer's time).
         Task {
             try? await Task.sleep(for: .seconds(2))
-            deck = TabooWordList.all.shuffled()
+            deck = CloudContent.tabooWords.shuffled()
             withAnimation(.easeInOut(duration: 0.4)) {
                 turnWords = 0
                 turnEnded = false

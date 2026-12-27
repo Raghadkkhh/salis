@@ -44,11 +44,11 @@
         "INFOPLIST_KEY_NSMicrophoneUsageDescription": "يستخدم «سلس» الميكروفون ليسمع صوتك في التمارين والألعاب. في التمارين الفردية يُحفظ تسجيلك مؤقتًا على جوالك لمقارنته بالنموذج ثم يُحذف، وفي الألعاب الجماعية تسمع اللاعبين ويسمعونك، وما يُسجَّل صوتك.",
         "INFOPLIST_KEY_NSSpeechRecognitionUsageDescription": "يستخدم «سلس» التعرّف على الكلام للتأكد من الكلمات التي تنطقها في اللعبة. قد تُعالَج بعض المقاطع الصوتية على خوادم Apple.",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "YES",
-        "INFOPLIST_KEY_UIUserInterfaceStyle": "Dark",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents": "YES",
         "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
         "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad": "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
         "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone": "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
+        "INFOPLIST_KEY_UIUserInterfaceStyle": "Dark",
         "LD_RUNPATH_SEARCH_PATHS": [
           "$(inherited)",
           "@executable_path/Frameworks",
