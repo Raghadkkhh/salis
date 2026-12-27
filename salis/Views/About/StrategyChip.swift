@@ -9,11 +9,12 @@ import SwiftUI
 
 struct StrategyChip: View {
     let title: LocalizedStringResource
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: SalisSpacing.xs) {
             Circle()
-                .fill(SalisColors.yellow500)
+                .fill(colorScheme == .dark ? SalisColors.yellow500 : SalisColors.yellow600)
                 .frame(width: 8, height: 8)
                 .accessibilityHidden(true)
 
@@ -23,7 +24,7 @@ struct StrategyChip: View {
         }
         .padding(.horizontal, SalisSpacing.md)
         .frame(minHeight: 32)
-        .background(SalisColors.glowBottom.opacity(0.35), in: Capsule())
+        .background(colorScheme == .dark ? SalisColors.glowBottom.opacity(0.35) : SalisColors.cardSurface, in: Capsule())
         .overlay {
             Capsule()
                 .strokeBorder(SalisColors.indigo200.opacity(0.35), lineWidth: SalisBorder.regular)
@@ -95,5 +96,5 @@ struct FlowLayout: Layout {
     .frame(width: 353)
     .background(SalisColors.glowTop)
     .environment(\.layoutDirection, .rightToLeft)
-    .preferredColorScheme(.dark)
+    
 }

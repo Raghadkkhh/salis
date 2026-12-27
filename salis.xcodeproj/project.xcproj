@@ -37,7 +37,7 @@
         "CODE_SIGN_ENTITLEMENTS": "salis/salis.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
         "CURRENT_PROJECT_VERSION": "1",
-        "DEVELOPMENT_TEAM": "3GFP2T77Q9",
+        "DEVELOPMENT_TEAM": "N869RWKYT4",
         "ENABLE_PREVIEWS": "YES",
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_KEY_NSMicrophoneUsageDescription": "Salis uses the microphone to hear your voice and breathing during practice, so the game can respond to you. Your recordings are not saved.",

@@ -140,5 +140,5 @@ private struct PageDots: View {
         GameCarousel(viewModel: viewModel)
     }
     .environment(\.layoutDirection, .rightToLeft)
-    .preferredColorScheme(.dark)
+    
 }

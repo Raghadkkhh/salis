@@ -198,5 +198,5 @@ struct AvatarPickerOverlay: View {
         AvatarPickerOverlay(selected: avatar, onSelect: { avatar = $0 }, onClose: {})
     }
     .environment(\.layoutDirection, .rightToLeft)
-    .preferredColorScheme(.dark)
+    
 }

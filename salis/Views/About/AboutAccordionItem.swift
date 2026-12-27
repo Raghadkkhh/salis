@@ -12,6 +12,20 @@ struct AboutAccordionItem: View {
     let isOpen: Bool
     let onToggle: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// لون الرقم: كحلي على الأصفر لما يكون مفتوح، وبنفسجي (أصفر في الداكن) لما يكون مسكّر
+    private var numberColor: Color {
+        if colorScheme == .dark { return isOpen ? SalisColors.navy800 : SalisColors.yellow500 }
+        return isOpen ? SalisColors.indigo50 : SalisColors.indigo500
+    }
+
+    /// خلفية القسم
+    private var sectionFill: Color {
+        if colorScheme == .dark { return isOpen ? SalisColors.glowTop : SalisColors.glowBottom }
+        return isOpen ? SalisColors.navy700 : SalisColors.cardSurface
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
@@ -21,7 +35,7 @@ struct AboutAccordionItem: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isOpen ? SalisColors.glowTop : SalisColors.glowBottom,
+        .background(sectionFill,
                     in: .rect(cornerRadius: SalisRadius.card))
         .overlay {
             RoundedRectangle(cornerRadius: SalisRadius.card)
@@ -40,7 +54,7 @@ struct AboutAccordionItem: View {
             HStack(spacing: SalisSpacing.sm) {
                 Text(section.number)
                     .font(SalisFont.button)
-                    .foregroundStyle(isOpen ? SalisColors.navy800 : SalisColors.yellow500)
+                    .foregroundStyle(numberColor)
                     .frame(width: 32, height: 32)
                     .background(isOpen ? SalisColors.yellow500 : SalisColors.glowTop,
                                 in: .rect(cornerRadius: SalisRadius.badge))
@@ -115,5 +129,5 @@ struct AboutAccordionItem: View {
     .padding(SalisSpacing.screenMargin)
     .background(SalisColors.navy800)
     .environment(\.layoutDirection, .rightToLeft)
-    .preferredColorScheme(.dark)
+    
 }

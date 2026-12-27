@@ -62,7 +62,7 @@ struct ProfileView: View {
             }
         }
         .environment(\.layoutDirection, .rightToLeft)
-        .preferredColorScheme(.dark)
+      
     }
 
     // MARK: - المحتوى

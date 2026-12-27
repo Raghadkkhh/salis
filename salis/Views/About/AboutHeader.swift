@@ -44,5 +44,5 @@ struct AboutHeader: View {
         .padding(SalisSpacing.screenMargin)
         .background(SalisColors.navy700)
         .environment(\.layoutDirection, .rightToLeft)
-        .preferredColorScheme(.dark)
+        
 }

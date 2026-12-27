@@ -9,10 +9,6 @@ import AVFoundation
 import Foundation
 import Speech
 
-// MARK: - AudioFeatures
-
-// Turns raw mic samples into small per-frame features (level, high-band energy, zero-crossings, periodicity).
-
 nonisolated struct FrameFeatures: Sendable {
     var db: Double
     var hiDB: Double
@@ -151,10 +147,6 @@ enum FeatureTap {
     }
 }
 
-// MARK: - AudioFeatureMonitor
-
-// Owns the AVAudioEngine and streams FrameFeatures. Can also feed audio to the speech recognizer.
-
 @MainActor
 final class AudioFeatureMonitor {
     private let engine = AVAudioEngine()
@@ -220,32 +212,27 @@ final class AudioFeatureMonitor {
     }
 }
 
-// MARK: - BreathOnsetDetector
-
-// Classifies mic frames into voice / breath / silence and reports breath + gentle-onset events.
-// No knowledge of the mic or the game: it only consumes FrameFeatures.
-
 struct OnsetTuning {
-    // Sound classification
-    var voicedMarginDB = 4.0          // voice must be this far above the noise floor
-    var voicedPeriodicity = 0.55      // and have at least this periodicity
-    var breathHiMarginDB = 3.0        // breath starts: high band this far above room noise
-    var breathHiStayMarginDB = 1.5    // breath continues while above this (keeps quiet breaths from breaking up)
-    var breathMaxPeriodicity = 0.45   // breath has no periodic (voiced) pattern
-    var breathMinZCR = 0.0            // 0 = no hiss required (quiet breath is close to low rumble)
-    // Breath
-    var minBreathSeconds = 0.35       // shortest valid breath
-    var breathAfterVoiceGuard = 0.25  // fading tail of speech is not a breath
-    var breathGapTolerance = 0.2      // small gaps inside a breath are allowed
-    // Voice
-    var voiceDebounceSeconds = 0.06   // voice must last this long to count as an onset
-    var voiceEndSeconds = 0.3         // this much silence = speech ended
-    var voiceGraceSeconds = 0.3       // short dropouts still count as speaking
-    // Gentle onset (easy onset)
-    var onsetWindowSeconds = 0.4      // we watch the first 0.4 s of the voice
-    var gentleRiseSeconds = 0.15      // reaching peak level must take at least this long
-    var connectWindowSeconds = 0.6    // voice must start within this time of the last breath
-    // General
+
+    var voicedMarginDB = 4.0
+    var voicedPeriodicity = 0.55
+    var breathHiMarginDB = 3.0
+    var breathHiStayMarginDB = 1.5
+    var breathMaxPeriodicity = 0.45
+    var breathMinZCR = 0.0
+
+    var minBreathSeconds = 0.35
+    var breathAfterVoiceGuard = 0.25
+    var breathGapTolerance = 0.2
+
+    var voiceDebounceSeconds = 0.06
+    var voiceEndSeconds = 0.3
+    var voiceGraceSeconds = 0.3
+
+    var onsetWindowSeconds = 0.4
+    var gentleRiseSeconds = 0.15
+    var connectWindowSeconds = 0.6
+
     var calibrationSeconds = 1.5
     var smoothing = 0.5
 }
@@ -408,10 +395,6 @@ struct BreathOnsetDetector {
                          gentle: rise >= tuning.gentleRiseSeconds)
     }
 }
-
-// MARK: - SpeechMatcher
-
-// Arabic speech recognition + tolerant word matching (stutter-friendly).
 
 enum ArabicWordMatcher {
 
