@@ -50,6 +50,7 @@ final class CarGameViewModel {
     var points = 0
     var debugHold = false
     var debugBreath = false
+    private(set) var userRecordings: [String: URL] = [:]
 
     @ObservationIgnored private let monitor = AudioFeatureMonitor()
     @ObservationIgnored private let sink: SpeechAudioSink
@@ -102,7 +103,7 @@ final class CarGameViewModel {
         }
         let speechReady = await speech.prepare()
         do {
-            let stream = try monitor.start(sink: speechReady ? sink : nil)
+            let stream = try monitor.start(sink: sink)
             reset()
             recognitionOn = speechReady
             if !speechReady {
@@ -134,6 +135,7 @@ final class CarGameViewModel {
     }
 
     func stop() {
+        endRecording()
         listenTask?.cancel(); loopTask?.cancel()
         listenTask = nil; loopTask = nil
         speech.stop()
@@ -146,7 +148,31 @@ final class CarGameViewModel {
         await startGame()
     }
 
+    private func recordingURL(for id: String) -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("salis_user_\(id).m4a")
+    }
+
+    private func beginRecording(index: Int) {
+        guard sentences.indices.contains(index) else { return }
+        let id = sentences[index].id
+        let url = recordingURL(for: id)
+        try? FileManager.default.removeItem(at: url)
+        sink.startRecording(to: url)
+        userRecordings[id] = url
+    }
+
+    private func endRecording() {
+        sink.stopRecording()
+    }
+
+    func clearRecordings() {
+        sink.stopRecording()
+        for url in userRecordings.values { try? FileManager.default.removeItem(at: url) }
+        userRecordings = [:]
+    }
+
     private func reset() {
+        clearRecordings()
         detector.restart()
         pickSentences()
         travelled = 0; nextBump = 0; breathProgress = 0
@@ -264,6 +290,7 @@ final class CarGameViewModel {
             if !detector.isCalibrating {
                 state = .driving
                 hint = nil
+                beginRecording(index: sentenceIndex)
             }
 
         case .driving:
@@ -335,6 +362,7 @@ final class CarGameViewModel {
     }
 
     private func completeSentence() {
+        endRecording()
         points += 1
         guard sentenceIndex + 1 < sentences.count else { finish(); return }
         state = .sentenceDone
@@ -355,6 +383,7 @@ final class CarGameViewModel {
         consumed = lastTokens.count
         hint = nil
         state = .driving
+        beginRecording(index: index)
     }
 
     private func finish() {
