@@ -4,7 +4,7 @@
 //
 //  صفحة «حسابي» (7-A): تجمع القطع وتربطها بـ ProfileViewModel.
 //  الترتيب: الشريط العلوي ← الأفاتار والاسم ← «رحلتي» ← النجوم ← السلسلة ← الشارات ← التواصل.
-//  وفوقها نافذة «اختر شخصيتك» (7-B) لما تنفتح.
+//  وفوقها نافذة «اختر شخصيتك» (7-B) أو «عدّل اسمك» (7-C) لما تنفتح.
 //
 
 import SwiftUI
@@ -23,17 +23,21 @@ struct ProfileView: View {
         ZStack {
             ProfileBackground()
 
-            ScrollView {
-                content
-            }
-            .scrollIndicators(.hidden)
-            .safeAreaInset(edge: .top, spacing: 0) {
+            // الشريط فوق والسكرول تحته (مو فوق بعض): كذا المحتوى يختفي عند عنوان البوكس اللاصق
+            // وما يطلع فوقه تحت كلمة «حسابي»
+            VStack(spacing: 0) {
                 ProfileTopBar { dismiss() }
+                ScrollView {
+                    content
+                }
+                .scrollIndicators(.hidden)
             }
-            // لما تنفتح نافذة الأفاتار: الصفحة وراها تتغبّش وما تنضغط
-            .blur(radius: viewModel.isAvatarPickerPresented ? 10 : 0)
-            .allowsHitTesting(!viewModel.isAvatarPickerPresented)
-            .accessibilityHidden(viewModel.isAvatarPickerPresented)
+            // الصفحة ما تتحرك مع الكيبورد (بس نافذة الاسم ترتفع)
+            .ignoresSafeArea(.keyboard)
+            // لما تنفتح نافذة: الصفحة وراها تتغبّش وما تنضغط
+            .blur(radius: isOverlayShown ? 10 : 0)
+            .allowsHitTesting(!isOverlayShown)
+            .accessibilityHidden(isOverlayShown)
 
             if viewModel.isAvatarPickerPresented {
                 AvatarPickerOverlay(
@@ -44,23 +48,20 @@ struct ProfileView: View {
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.95)))
                 .zIndex(1)
             }
+
+            if viewModel.isRenamePresented {
+                RenameOverlay(
+                    name: $viewModel.draftName,
+                    canSave: viewModel.canSaveName,
+                    onSave: { setRename(visible: false, save: true) },
+                    onClose: { setRename(visible: false) }
+                )
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.95)))
+                .zIndex(2)
+            }
         }
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { viewModel.refresh() }
-        .alert(Text("عدّل اسمك", comment: "عنوان نافذة تعديل الاسم"), isPresented: $viewModel.isRenamePresented) {
-            // ⚠︎ نافذة تعديل الاسم مو مرسومة في التصميم: استخدمنا تنبيه iOS العادي
-            TextField(text: $viewModel.draftName) {
-                Text("اسمك", comment: "خانة كتابة الاسم")
-            }
-            Button(role: .cancel) { } label: {
-                Text("إلغاء", comment: "زر إلغاء تعديل الاسم")
-            }
-            Button {
-                viewModel.saveName()
-            } label: {
-                Text("حفظ", comment: "زر حفظ الاسم")
-            }
-        }
         .environment(\.layoutDirection, .rightToLeft)
       
     }
@@ -73,7 +74,7 @@ struct ProfileView: View {
                 avatar: viewModel.avatar,
                 name: viewModel.name,
                 onEditAvatar: { setPicker(visible: true) },
-                onEditName: { viewModel.startRenaming() }
+                onEditName: { setRename(visible: true) }
             )
 
             journeyTitle
@@ -109,6 +110,22 @@ struct ProfileView: View {
         Color.clear.frame(height: SalisSpacing.md)
     }
 
+    private var isOverlayShown: Bool {
+        viewModel.isAvatarPickerPresented || viewModel.isRenamePresented
+    }
+
+    private func setRename(visible: Bool, save: Bool = false) {
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.35)) {
+            if visible {
+                viewModel.startRenaming()
+            } else if save {
+                viewModel.saveName()
+            } else {
+                viewModel.cancelRenaming()
+            }
+        }
+    }
+
     private func setPicker(visible: Bool) {
         withAnimation(reduceMotion ? nil : .spring(duration: 0.35)) {
             visible ? viewModel.showAvatarPicker() : viewModel.hideAvatarPicker()
@@ -133,6 +150,14 @@ struct ProfileView: View {
 #Preview("7-B · اختر شخصيتك") {
     let viewModel = ProfileViewModel()
     viewModel.isAvatarPickerPresented = true
+    return NavigationStack {
+        ProfileView(viewModel: viewModel)
+    }
+}
+
+#Preview("7-C · عدّل اسمك") {
+    let viewModel = ProfileViewModel()
+    viewModel.startRenaming()
     return NavigationStack {
         ProfileView(viewModel: viewModel)
     }
