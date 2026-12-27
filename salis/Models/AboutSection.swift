@@ -91,5 +91,5 @@ extension AboutSection {
         }
     }
     .environment(\.layoutDirection, .rightToLeft)
-    .preferredColorScheme(.dark)
+    
 }

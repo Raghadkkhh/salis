@@ -40,7 +40,7 @@ struct HomeView: View {
             if path.isEmpty { viewModel.refreshWeek() }
         }
         .environment(\.layoutDirection, .rightToLeft)
-        .preferredColorScheme(.dark)
+        
     }
 
     // MARK: - المحتوى

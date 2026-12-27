@@ -90,5 +90,5 @@ struct GameCardView: View {
     .frame(maxHeight: .infinity)
     .background(HomeBackground())
     .environment(\.layoutDirection, .rightToLeft)
-    .preferredColorScheme(.dark)
+    
 }

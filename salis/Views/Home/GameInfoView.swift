@@ -65,5 +65,5 @@ struct GameInfoView: View {
         }
     }
     .environment(\.layoutDirection, .rightToLeft)
-    .preferredColorScheme(.dark)
+    
 }

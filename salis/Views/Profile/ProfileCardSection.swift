@@ -90,5 +90,5 @@ extension ProfileCardSection where Accessory == EmptyView {
     }
     .background(SalisColors.navy800)
     .environment(\.layoutDirection, .rightToLeft)
-    .preferredColorScheme(.dark)
+    
 }

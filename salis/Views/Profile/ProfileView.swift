@@ -63,7 +63,7 @@ struct ProfileView: View {
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { viewModel.refresh() }
         .environment(\.layoutDirection, .rightToLeft)
-        .preferredColorScheme(.dark)
+      
     }
 
     // MARK: - المحتوى

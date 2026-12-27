@@ -75,5 +75,5 @@ struct HomeTopBar: View {
             .padding(.top, SalisSpacing.sm)
     }
     .environment(\.layoutDirection, .rightToLeft)
-    .preferredColorScheme(.dark)
+    
 }
