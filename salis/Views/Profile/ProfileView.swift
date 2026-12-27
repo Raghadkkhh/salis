@@ -132,6 +132,151 @@ struct ProfileView: View {
     }
 }
 
+// MARK: - خلفية الصفحة
+
+struct ProfileBackground: View {
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            LinearGradient(
+                stops: [
+                    .init(color: SalisColors.glowTop, location: 0),
+                    .init(color: SalisColors.navy800, location: 0.45),
+                    .init(color: SalisColors.glowBottom, location: 1)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
+            // التوهجات (⚠︎ المقاسات والشفافيات ما لها توكن — نفس قيم الهوم)
+            Circle().fill(SalisColors.coral500).opacity(0.35)
+                .frame(width: 280, height: 280).blur(radius: 70)
+                .offset(x: -120, y: 120)
+            GeometryReader { geo in
+                Circle().fill(SalisColors.indigo400).opacity(0.6)
+                    .frame(width: 320, height: 320).blur(radius: 80)
+                    .offset(x: geo.size.width - 160, y: 420)
+            }
+            Circle().fill(SalisColors.yellow500).opacity(0.18)
+                .frame(width: 200, height: 200).blur(radius: 70)
+                .offset(x: 40, y: 700)
+        }
+        // مواقع ثابتة مثل التصميم، فما نخليها تنقلب مع RTL
+        .environment(\.layoutDirection, .leftToRight)
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - الشريط العلوي
+
+struct ProfileTopBar: View {
+    let onBack: () -> Void
+
+    var body: some View {
+        ZStack {
+            Text("حسابي", comment: "عنوان صفحة الحساب (7-A)")
+                .font(SalisFont.title)
+                .foregroundStyle(SalisColors.indigo50)
+                .accessibilityAddTraits(.isHeader)
+
+            HStack {
+                Button {
+                    onBack()
+                } label: {
+                    // chevron.backward يتقلب مع RTL ويأشر لليمين
+                    Image(systemName: "chevron.backward")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(SalisColors.indigo50)
+                        .frame(width: SalisSize.iconButton, height: SalisSize.iconButton)
+                        .background(SalisColors.indigo50.opacity(SalisIcon.buttonBackgroundOpacity), in: Circle())
+                        .frame(width: SalisSize.minTouchTarget, height: SalisSize.minTouchTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("رجوع", comment: "زر الرجوع في صفحة الحساب"))
+
+                Spacer()
+            }
+        }
+        .padding(.horizontal, SalisSpacing.screenMargin)
+        .padding(.vertical, SalisSpacing.xs)
+        // بدون خلفية — تبان خلفية الصفحة نفسها (طلب مها)
+    }
+}
+
+// MARK: - الأفاتار والاسم
+
+struct ProfileHeader: View {
+    let avatar: Avatar
+    let name: String
+    let onEditAvatar: () -> Void
+    let onEditName: () -> Void
+
+    /// ⚠︎ مقاس الأفاتار الكبير 112 ما له توكن (صغّرناه من 128)
+    private let avatarSize: CGFloat = 112
+
+    var body: some View {
+        VStack(spacing: SalisSpacing.sm) {
+            avatarButton
+            nameRow
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, SalisSpacing.md)
+    }
+
+    private var avatarButton: some View {
+        Button {
+            onEditAvatar()
+        } label: {
+            PlayerAvatar(avatar: avatar, size: avatarSize)
+                // في RTL الـ trailing = يسار، مثل التصميم
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 17, weight: .heavy))
+                        .foregroundStyle(SalisColors.navy800)
+                        .frame(width: SalisSize.iconButton, height: SalisSize.iconButton)
+                        .background(SalisColors.yellow500, in: Circle())
+                        .overlay(Circle().strokeBorder(SalisColors.navy700, lineWidth: 4)) // ⚠︎ حلقة 4
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("غيّر الشخصية", comment: "زر تغيير الأفاتار في صفحة الحساب"))
+        .accessibilityValue(Text(avatar.accessibilityName))
+    }
+
+    private var nameRow: some View {
+        HStack(spacing: SalisSpacing.xs) {
+            Group {
+                if name.isEmpty {
+                    // ⚠︎ حالة «ما كتب اسمه» مو مرسومة في التصميم
+                    Text("اسمك", comment: "يطلع مكان الاسم لو المستخدم ما كتب اسمه")
+                        .foregroundStyle(SalisColors.indigo200)
+                } else {
+                    Text(verbatim: name)
+                        .foregroundStyle(SalisColors.indigo50)
+                }
+            }
+            .font(SalisFont.largeTitle)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+
+            Button {
+                onEditName()
+            } label: {
+                Image(systemName: "pencil")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(SalisColors.indigo200)
+                    .frame(width: SalisSize.minTouchTarget, height: SalisSize.minTouchTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("عدّل الاسم", comment: "زر تعديل الاسم في صفحة الحساب"))
+        }
+        // نفس عرض القلم من الجهة الثانية عشان الاسم يبقى في النص
+        .padding(.leading, SalisSize.minTouchTarget)
+    }
+}
+
 // MARK: - Previews
 
 #Preview("7-A · حسابي (فاضي)") {
