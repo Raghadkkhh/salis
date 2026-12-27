@@ -58,6 +58,8 @@ struct DiwaniyaFlowView: View {
 }
 
 #Preview("ديوانية سلس") {
+    // Previews forget the agreement, so the terms popup shows every time
+    let _ = UserDefaults.standard.removeObject(forKey: GroupRules.diwaniyaKey)
     DiwaniyaFlowView()
         .environment(\.layoutDirection, .rightToLeft)
         .preferredColorScheme(.dark)

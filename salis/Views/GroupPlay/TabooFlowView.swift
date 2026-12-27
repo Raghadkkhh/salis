@@ -59,6 +59,9 @@ struct TabooFlowView: View {
                     onBack: { go(.entry) },
                     onStart: { go(.playing) }
                 )
+                // On entering a room (made or joined), the first time only:
+                // "الشروط والأحكام" (mentor: real people talk here)
+                .groupRulesGate(key: GroupRules.tabooKey)
                 .transition(.opacity)
 
             case .playing:
@@ -86,8 +89,6 @@ struct TabooFlowView: View {
         // Every button in the game gives a light tap (haptics team rule).
         // Choices (ratings, who goes next) use .plain + their own .selection instead.
         .buttonStyle(GroupTapStyle())
-        // First time in this game: "الشروط والأحكام" (mentor: real people talk here)
-        .groupRulesGate(key: GroupRules.tabooKey)
     }
 
     private func go(_ next: Step) {
@@ -96,6 +97,8 @@ struct TabooFlowView: View {
 }
 
 #Preview("تجربة: ١٥ ثانية لكل دور") {
+    // Previews forget the agreement, so the terms popup shows every time
+    let _ = UserDefaults.standard.removeObject(forKey: GroupRules.tabooKey)
     TabooFlowPreviewHost()
         .environment(\.layoutDirection, .rightToLeft)
         .preferredColorScheme(.dark)
