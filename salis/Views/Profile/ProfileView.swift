@@ -23,8 +23,7 @@ struct ProfileView: View {
         ZStack {
             ProfileBackground()
 
-            // الشريط فوق والسكرول تحته (مو فوق بعض): كذا المحتوى يختفي عند عنوان البوكس اللاصق
-            // وما يطلع فوقه تحت كلمة «حسابي»
+            // الشريط ثابت فوق والسكرول تحته: المحتوى يختفي تحت كلمة «حسابي» وما يطلع فوقها
             VStack(spacing: 0) {
                 ProfileTopBar { dismiss() }
                 ScrollView {
@@ -69,7 +68,7 @@ struct ProfileView: View {
     // MARK: - المحتوى
 
     private var content: some View {
-        LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+        LazyVStack(alignment: .leading, spacing: 0) {
             ProfileHeader(
                 avatar: viewModel.avatar,
                 name: viewModel.name,

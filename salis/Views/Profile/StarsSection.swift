@@ -237,7 +237,7 @@ struct GameStarsTile: View {
 
 #Preview("فاضي وتجريبي") {
     ScrollView {
-        LazyVStack(spacing: SalisSpacing.md, pinnedViews: [.sectionHeaders]) {
+        LazyVStack(spacing: SalisSpacing.md) {
             StarsSection(progress: ProfileProgress())
             StarsSection(progress: SampleProfileProgress().currentProgress())
         }
