@@ -111,6 +111,151 @@ private struct PlaceholderScreen: View {
     }
 }
 
+// MARK: - الشريط العلوي: الأفاتار وزر المعلومات
+
+struct HomeTopBar: View {
+    var onAvatarTap: () -> Void = {}
+    var onInfoTap: () -> Void = {}
+
+    /// الأفاتار المختار (مشترك مع «حسابي» وشاشات لمياء) — يتحدث على طول لما يتغير
+    @AppStorage(PlayerStorageKey.avatar) private var selectedAvatar = Avatar.fallback.rawValue
+
+    /// مقاس الأفاتار في التصميم = 44 (نفس أقل مساحة لمس)
+    private let avatarSize = SalisSize.minTouchTarget
+
+    var body: some View {
+        // في RTL أول عنصر يطلع على اليمين
+        HStack {
+            avatarButton
+            Spacer()
+            infoButton
+        }
+        .frame(height: SalisSize.minTouchTarget)
+        .padding(.horizontal, SalisSpacing.screenMargin)
+    }
+
+    // MARK: - الأفاتار → الملف الشخصي
+
+    private var avatarButton: some View {
+        Button {
+            onAvatarTap()
+        } label: {
+            PlayerAvatar(avatar: Avatar(storedValue: selectedAvatar), size: avatarSize)
+                .overlay(
+                    Circle().strokeBorder(SalisColors.yellow500, lineWidth: SalisBorder.selected)
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("الملف الشخصي", comment: "زر الأفاتار في الهوم — يفتح الملف الشخصي"))
+    }
+
+    // MARK: - زر المعلومات → عن سلس
+
+    private var infoButton: some View {
+        Button {
+            onInfoTap()
+        } label: {
+            // حرف «i» رفيع وصغير مثل التصميم (أيقونة SF «info» كانت كبيرة وفيها زوائد)
+            Text(verbatim: "i")
+                .font(.system(size: 17, weight: .regular))
+                .foregroundStyle(SalisColors.indigo50)
+                .frame(width: SalisSize.iconButton, height: SalisSize.iconButton)
+                // الستايل قايد: خلفية زر الأيقونة فاتحة بشفافية ١٠٪، بدون حد ولا ظل
+                .background(SalisColors.indigo50.opacity(SalisIcon.buttonBackgroundOpacity), in: Circle())
+                // الدائرة 40 بس مساحة اللمس 44
+                .frame(width: SalisSize.minTouchTarget, height: SalisSize.minTouchTarget)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("عن سلس", comment: "زر المعلومات في الهوم — يفتح شيت عن سلس"))
+    }
+}
+
+// MARK: - كرت التقدّم الأسبوعي
+
+struct WeeklyProgressCard: View {
+    let week: [DayProgress]
+
+    /// مقاس دائرة اليوم في التصميم
+    private let circleSize: CGFloat = 32
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SalisSpacing.sm) {
+            Text("مستوى التقدّم الأسبوعي", comment: "عنوان كرت التقدم الأسبوعي في الهوم")
+                .font(SalisFont.secondary.weight(.semibold))
+                .foregroundStyle(SalisColors.indigo200)
+                .accessibilityAddTraits(.isHeader)
+
+            // الأيام موزعة على كامل العرض (space-between). في RTL الأحد يطلع يمين
+            HStack(spacing: 0) {
+                ForEach(Array(week.enumerated()), id: \.element.id) { index, day in
+                    dayView(day)
+                    if index < week.count - 1 {
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+        }
+        .padding(.vertical, SalisSpacing.md)
+        .padding(.horizontal, SalisSpacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(SalisColors.navy800, in: RoundedRectangle(cornerRadius: SalisRadius.card, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: SalisRadius.card, style: .continuous)
+                .strokeBorder(SalisColors.glowTop, lineWidth: SalisBorder.regular)
+        )
+        .padding(.horizontal, SalisSpacing.screenMargin)
+    }
+
+    // MARK: - يوم واحد
+
+    private func dayView(_ day: DayProgress) -> some View {
+        VStack(spacing: SalisSpacing.xxs) {
+            dayCircle(day.status)
+            Text(day.day.letter)
+                .font(SalisFont.caption.weight(.semibold))
+                .foregroundStyle(day.status == .today ? SalisColors.indigo50 : SalisColors.indigo200)
+        }
+        // VoiceOver يقرأ اليوم كامل: «الخميس، اليوم»
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            Text("\(String(localized: day.day.name))، \(String(localized: day.status.accessibilityLabel))",
+                 comment: "قراءة VoiceOver ليوم في التقدم الأسبوعي: اسم اليوم، الحالة")
+        )
+    }
+
+    @ViewBuilder
+    private func dayCircle(_ status: DayStatus) -> some View {
+        switch status {
+        case .done:
+            // تم: أصفر وفيه ✓ كحلي
+            Circle()
+                .fill(SalisColors.yellow500)
+                .frame(width: circleSize, height: circleSize)
+                .overlay(
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(SalisColors.navy800)
+                )
+
+        case .today:
+            // اليوم: حلقة برتقالية وتعبئة برتقالية خفيفة ١٤٪
+            Circle()
+                .fill(SalisColors.coral500.opacity(0.14))
+                .frame(width: circleSize, height: circleSize)
+                .overlay(
+                    Circle().strokeBorder(SalisColors.coral500, lineWidth: SalisBorder.selected)
+                )
+
+        case .notStarted:
+            // ما بدأ: دائرة فاضية
+            Circle()
+                .fill(SalisColors.glowTop)
+                .frame(width: circleSize, height: circleSize)
+        }
+    }
+}
+
 // MARK: - Preview
 
 #Preview {

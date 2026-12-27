@@ -50,7 +50,6 @@ struct ContentView: View {
         .overlay(alignment: .bottom) {
             if isFirstLaunch && showStartButton {
                 Button {
-                    appViewModel.onboarding?.startTapped()
                     closeSplash()
                 } label: {
                     Text(L10n.Welcome.cta)
@@ -85,9 +84,6 @@ private struct OnboardingFlow: View {
     var body: some View {
         ZStack {
             switch viewModel.step {
-            case .welcome:
-                WelcomeView(viewModel: viewModel)
-                    .transition(.opacity)
             case .prayer:
                 PrayerView(viewModel: viewModel)
                     .transition(.opacity)
