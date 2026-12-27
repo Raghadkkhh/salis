@@ -16,8 +16,10 @@ struct ProfileProgress: Equatable {
     var wordsGameStars = 0
     /// نجوم «لعبة الجمل»
     var sentencesGameStars = 0
-    /// الأيام اللي لعب فيها هالأسبوع: 0 = السبت … 6 = الجمعة
+    /// الأيام اللي دخل فيها هالأسبوع: 0 = السبت … 6 = الجمعة
     var playedDays: Set<Int> = []
+    /// عدد الأيام المتتالية (بالتواريخ الحقيقية — يحسبها DailyActivity)
+    var streakDays = 0
     /// عدد الجلسات الجماعية اللي جاوب بعدها على أسئلة التقييم
     var groupSessionsCount = 0
 
@@ -35,17 +37,6 @@ struct ProfileProgress: Equatable {
 
     func isEarned(_ badge: ProfileBadge) -> Bool {
         totalStars >= badge.requiredStars
-    }
-
-    /// عدد الأيام المتتالية اللي لعب فيها لين اليوم (أو لين أمس لو ما لعب اليوم للحين)
-    func streak(today: Int) -> Int {
-        var day = playedDays.contains(today) ? today : today - 1
-        var count = 0
-        while day >= 0, playedDays.contains(day) {
-            count += 1
-            day -= 1
-        }
-        return count
     }
 }
 
@@ -127,6 +118,6 @@ struct EmptyProfileProgress: ProfileProgressProviding {
 /// بيانات تجريبية للـ Preview بس
 struct SampleProfileProgress: ProfileProgressProviding {
     func currentProgress() -> ProfileProgress {
-        ProfileProgress(wordsGameStars: 8, sentencesGameStars: 6, playedDays: [1, 2, 3])
+        ProfileProgress(wordsGameStars: 8, sentencesGameStars: 6, playedDays: [1, 2, 3], streakDays: 3)
     }
 }

@@ -10,6 +10,7 @@ import SwiftUI
 
 struct HomeView: View {
     @State private var viewModel = HomeViewModel()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack(path: $viewModel.path) {
@@ -29,6 +30,14 @@ struct HomeView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(SalisRadius.sheet)
+        }
+        // نحدّث الأيام لما يرجع للتطبيق (ممكن صار يوم جديد)…
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { viewModel.refreshWeek() }
+        }
+        // …ولما يرجع للهوم من لعبة (عشان يتحول اليوم أصفر)
+        .onChange(of: viewModel.path) { _, path in
+            if path.isEmpty { viewModel.refreshWeek() }
         }
         .environment(\.layoutDirection, .rightToLeft)
         
@@ -70,8 +79,12 @@ struct HomeView: View {
     private func destination(for route: HomeRoute) -> some View {
         switch route {
         case .gameIntro(let kind):
-            let game = viewModel.games.first { $0.kind == kind }
-            PlaceholderScreen(title: Text(game?.title ?? "اللعبة"))
+            if kind == .plane {
+                MountainGameView()
+            } else {
+                let game = viewModel.games.first { $0.kind == kind }
+                PlaceholderScreen(title: Text(game?.title ?? "اللعبة"))
+            }
         case .profile:
             ProfileView()
         }
