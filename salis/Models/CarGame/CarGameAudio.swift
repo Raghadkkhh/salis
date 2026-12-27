@@ -7,6 +7,7 @@
 
 import AVFoundation
 import Foundation
+import Observation
 import Speech
 
 nonisolated struct FrameFeatures: Sendable {
@@ -447,14 +448,33 @@ enum ArabicWordMatcher {
 nonisolated final class SpeechAudioSink: @unchecked Sendable {
     private let lock = NSLock()
     private var request: SFSpeechAudioBufferRecognitionRequest?
+    private var recordURL: URL?
+    private var recordFile: AVAudioFile?
 
     func setRequest(_ newRequest: SFSpeechAudioBufferRecognitionRequest?) {
         lock.lock(); request = newRequest; lock.unlock()
     }
 
+    func startRecording(to url: URL) {
+        lock.lock()
+        recordFile = nil
+        recordURL = url
+        lock.unlock()
+    }
+
+    func stopRecording() {
+        lock.lock()
+        recordFile = nil
+        recordURL = nil
+        lock.unlock()
+    }
+
     func append(_ samples: [Float], sampleRate: Double) {
-        lock.lock(); let req = request; lock.unlock()
-        guard let req, !samples.isEmpty,
+        lock.lock()
+        let req = request
+        let wantsRecording = recordURL != nil || recordFile != nil
+        lock.unlock()
+        guard !samples.isEmpty, req != nil || wantsRecording,
               let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate,
                                          channels: 1, interleaved: false),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)),
@@ -463,7 +483,24 @@ nonisolated final class SpeechAudioSink: @unchecked Sendable {
         samples.withUnsafeBufferPointer { src in
             if let base = src.baseAddress { channel.update(from: base, count: samples.count) }
         }
-        req.append(buffer)
+
+        lock.lock()
+        if recordFile == nil, let url = recordURL {
+            recordFile = try? AVAudioFile(
+                forWriting: url,
+                settings: [
+                    AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+                    AVSampleRateKey: sampleRate,
+                    AVNumberOfChannelsKey: 1,
+                    AVEncoderBitRateKey: 64000
+                ]
+            )
+            recordURL = nil
+        }
+        if let file = recordFile { try? file.write(from: buffer) }
+        lock.unlock()
+
+        req?.append(buffer)
     }
 }
 
@@ -575,6 +612,89 @@ final class SpeechMatcher {
             Task {
                 try? await Task.sleep(for: .milliseconds(400))
                 if self.running && gen == self.generation { self.newTask() }
+            }
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class ModelAudioPlayer {
+    var currentResource: String?
+    var isPlaying = false
+    var progress: Double = 0
+
+    private var player: AVAudioPlayer?
+    private var trackingTask: Task<Void, Never>?
+
+    func isAvailable(_ resource: String) -> Bool {
+        Bundle.main.url(forResource: resource, withExtension: "m4a") != nil
+    }
+
+    func isPlaying(_ key: String) -> Bool {
+        currentResource == key && isPlaying
+    }
+
+    func progress(for key: String) -> Double {
+        currentResource == key ? progress : 0
+    }
+
+    func toggle(resource: String) {
+        guard let url = Bundle.main.url(forResource: resource, withExtension: "m4a") else { return }
+        toggle(key: resource, url: url)
+    }
+
+    func toggle(key: String, url: URL) {
+        if currentResource == key, let player {
+            if player.isPlaying {
+                player.pause()
+                isPlaying = false
+                trackingTask?.cancel()
+            } else {
+                resume(player)
+            }
+            return
+        }
+        stop()
+        guard let p = try? AVAudioPlayer(contentsOf: url) else { return }
+        p.prepareToPlay()
+        player = p
+        currentResource = key
+        resume(p)
+    }
+
+    func stop() {
+        trackingTask?.cancel()
+        trackingTask = nil
+        player?.stop()
+        player = nil
+        currentResource = nil
+        isPlaying = false
+        progress = 0
+    }
+
+    private func resume(_ player: AVAudioPlayer) {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default)
+        try? session.setActive(true)
+        if player.currentTime >= player.duration { player.currentTime = 0 }
+        player.play()
+        isPlaying = true
+        track()
+    }
+
+    private func track() {
+        trackingTask?.cancel()
+        trackingTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard let self, let player = self.player else { return }
+                self.progress = player.duration > 0 ? player.currentTime / player.duration : 0
+                if !player.isPlaying {
+                    self.isPlaying = false
+                    if self.progress >= 0.98 { self.progress = 0 }
+                    return
+                }
             }
         }
     }
