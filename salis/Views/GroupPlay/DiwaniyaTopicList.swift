@@ -19,7 +19,8 @@ enum DiwaniyaCategory: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     /// Gender-neutral wording (questions or noun phrases), since we don't know who reads it.
-    var topics: [String] {
+    /// The reviewed list inside the app (also the fallback when CloudKit has nothing).
+    var localTopics: [String] {
         switch self {
         case .aboutYou:
             return ["وش هواية تحبها، ومن متى بديتها؟",
