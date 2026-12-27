@@ -30,7 +30,7 @@ struct TabooLobbyView: View {
          players: [LobbyPlayer] = [
             LobbyPlayer(name: "ريم", isMe: true, isReady: true, avatar: .girlLongHair),
             LobbyPlayer(name: "سلطان", isMe: false, isReady: true, avatar: .boyShemagh),
-            LobbyPlayer(name: "نورة", isMe: false, isReady: false, avatar: .girlHijab)
+            LobbyPlayer(name: "نورة", isMe: false, isReady: true, avatar: .girlHijab)
          ],
          maxPlayers: Int = 6,
          onBack: @escaping () -> Void = {},

@@ -214,84 +214,102 @@ struct CarGameView: View {
         }
     }
 
+    // The exit and pause pop-ups: a solid card like the group games' dialog
+    // (GroupExitDialog), in the car game's colors. Tapping outside = keep playing.
+
     private var exitOverlay: some View {
-        ZStack {
-            Color.black.opacity(0.6).ignoresSafeArea()
-            VStack(spacing: SalisSpacing.md) {
-                VStack(spacing: SalisSpacing.xs) {
-                    Text("تبي تطلع؟")
-                        .font(SalisFont.title)
-                        .foregroundStyle(Color("Indigo50"))
-                    Text("تقدّمك في هذي اللعبة ما بينحفظ.")
-                        .font(SalisFont.caption)
-                        .foregroundStyle(Color("Indigo200"))
-                }
-                .padding(.bottom, SalisSpacing.xs)
-
-                Button {
-                    showExitAlert = false
-                    viewModel.setPaused(false)
-                } label: {
-                    Text("بكمل اللعبة")
-                        .font(SalisFont.button)
-                        .foregroundStyle(Color("Navy800"))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: SalisSize.primaryButtonHeight)
-                        .background(Color("Yellow500"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
-                }
-
-                Button {
-                    showExitAlert = false
-                    viewModel.stop()
-                    onExit()
-                } label: {
-                    Text("بطلع")
-                        .font(SalisFont.button)
-                        .foregroundStyle(Color("Indigo50"))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: SalisSize.primaryButtonHeight)
-                        .background(Color("Indigo500"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: SalisRadius.button)
-                                .stroke(Color("Indigo300"), lineWidth: SalisBorder.regular)
-                        )
-                }
+        carDialog(
+            icon: "rectangle.portrait.and.arrow.right",
+            title: "تبي تطلع؟",
+            message: "تقدّمك في هذي اللعبة ما بينحفظ.",
+            stayTitle: "بكمل اللعبة",
+            onStay: {
+                showExitAlert = false
+                viewModel.setPaused(false)
+            },
+            otherTitle: "بطلع",
+            otherColor: Color("Coral400"),
+            onOther: {
+                showExitAlert = false
+                viewModel.stop()
+                onExit()
             }
-            .padding(.horizontal, SalisSpacing.xxl)
-        }
+        )
     }
 
     private var pauseOverlay: some View {
+        carDialog(
+            icon: "pause.fill",
+            title: "اللعبة متوقفة",
+            message: nil,
+            stayTitle: "بكمل اللعبة",
+            onStay: { viewModel.setPaused(false) },
+            otherTitle: "بعيد اللعبة",
+            otherColor: Color("Indigo50"),
+            onOther: { Task { await viewModel.restart() } }
+        )
+    }
+
+    private func carDialog(icon: String, title: LocalizedStringKey, message: LocalizedStringKey?,
+                           stayTitle: LocalizedStringKey, onStay: @escaping () -> Void,
+                           otherTitle: LocalizedStringKey, otherColor: Color,
+                           onOther: @escaping () -> Void) -> some View {
         ZStack {
-            Color.black.opacity(0.6).ignoresSafeArea()
+            Color.black.opacity(0.6)
+                .ignoresSafeArea()
+                .onTapGesture(perform: onStay)
+                .accessibilityHidden(true)
+
             VStack(spacing: SalisSpacing.md) {
-                Text("اللعبة متوقفة")
-                    .font(SalisFont.title)
-                    .foregroundStyle(Color("Indigo50"))
-                    .padding(.bottom, SalisSpacing.xs)
-                Button { viewModel.setPaused(false) } label: {
-                    Text("بكمل اللعبة")
+                Image(systemName: icon)
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(Color("Indigo200"))
+                    .frame(width: 72, height: 72)
+                    .background(Color("Indigo500").opacity(0.35), in: Circle())
+                    .accessibilityHidden(true)
+
+                VStack(spacing: SalisSpacing.xs) {
+                    Text(title)
+                        .font(SalisFont.title)
+                        .foregroundStyle(Color("Indigo50"))
+                        .multilineTextAlignment(.center)
+                    if let message {
+                        Text(message)
+                            .font(SalisFont.caption)
+                            .foregroundStyle(Color("Indigo200"))
+                            .multilineTextAlignment(.center)
+                    }
+                }
+
+                Button(action: onStay) {
+                    Text(stayTitle)
                         .font(SalisFont.button)
                         .foregroundStyle(Color("Navy800"))
                         .frame(maxWidth: .infinity)
                         .frame(height: SalisSize.primaryButtonHeight)
                         .background(Color("Yellow500"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
                 }
-                Button {
-                    Task { await viewModel.restart() }
-                } label: {
-                    Text("بعيد اللعبة")
+                .padding(.top, SalisSpacing.xs)
+
+                Button(action: onOther) {
+                    Text(otherTitle)
                         .font(SalisFont.button)
-                        .foregroundStyle(Color("Indigo50"))
+                        .foregroundStyle(otherColor)
                         .frame(maxWidth: .infinity)
-                        .frame(height: SalisSize.primaryButtonHeight)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: SalisRadius.button)
-                                .stroke(Color("Indigo300"), lineWidth: SalisBorder.regular)
-                        )
+                        .frame(height: SalisSize.minTouchTarget)
                 }
             }
-            .padding(.horizontal, SalisSpacing.xxl)
+            .padding(.horizontal, SalisSpacing.xl)
+            .padding(.top, SalisSpacing.xxl)
+            .padding(.bottom, SalisSpacing.md)
+            .background(Color("Navy700"), in: RoundedRectangle(cornerRadius: SalisRadius.sheet))
+            .overlay(
+                RoundedRectangle(cornerRadius: SalisRadius.sheet)
+                    .strokeBorder(Color("Indigo500"), lineWidth: SalisBorder.regular)
+            )
+            .padding(.horizontal, SalisSpacing.screenMargin)
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isModal)
         }
     }
 

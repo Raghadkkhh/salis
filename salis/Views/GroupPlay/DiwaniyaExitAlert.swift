@@ -15,6 +15,7 @@ struct DiwaniyaExitAlert: View {
         GroupExitDialog(
             title: "تبغى تطلع من الديوانية؟",
             message: "تقدر ترجع لها أي وقت،\nوالباقين يكملون سوالفهم.",
+            stayTitle: "كمّل",
             onStay: onStay,
             onLeave: onLeave
         )

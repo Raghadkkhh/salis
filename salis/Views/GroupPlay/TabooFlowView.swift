@@ -54,7 +54,7 @@ struct TabooFlowView: View {
                     players: [
                         LobbyPlayer(name: "ريم", isMe: isHost, isReady: true, avatar: .girlLongHair),
                         LobbyPlayer(name: "سلطان", isMe: !isHost, isReady: true, avatar: .boyShemagh),
-                        LobbyPlayer(name: "نورة", isMe: false, isReady: false, avatar: .girlHijab)
+                        LobbyPlayer(name: "نورة", isMe: false, isReady: true, avatar: .girlHijab)
                     ],
                     onBack: { go(.entry) },
                     onStart: { go(.playing) }

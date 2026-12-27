@@ -11,6 +11,8 @@ import SwiftUI
 struct GroupExitDialog: View {
     var title = "تبغى تطلع من الجولة؟"
     var message = "لو طلعت الحين، الباقين بيكملون بدونك."
+    /// The stay button. The Diwaniya says "كمّل" (it's a chat, not a game).
+    var stayTitle = "كمّل اللعب"
     let onStay: () -> Void
     let onLeave: () -> Void
 
@@ -41,7 +43,7 @@ struct GroupExitDialog: View {
                 }
 
                 Button(action: onStay) {
-                    Text("كمّل اللعب")
+                    Text(stayTitle)
                         .font(GroupTheme.buttonFont)
                         .foregroundStyle(GroupTheme.buttonText)
                         .frame(maxWidth: .infinity)
