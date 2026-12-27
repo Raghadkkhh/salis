@@ -53,7 +53,7 @@ struct GroupExitDialog: View {
                 .padding(.top, 8)
 
                 Button(action: onLeave) {
-                    Text("اطلع")
+                    Text("بطلع")
                         .font(GroupTheme.body.weight(.semibold))
                         .foregroundStyle(GroupTheme.highlight)
                         .frame(maxWidth: .infinity)
