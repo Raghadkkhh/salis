@@ -68,7 +68,10 @@ struct TabooFlowView: View {
                 // 10-B when it is my turn, 10-C when it is someone else's
                 TabooGameView(
                     totalSeconds: turnSeconds,
-                    onFinish: { result in go(.result(result)) }
+                    onFinish: { result in
+                        DailyActivity.recordPractice()   // today counts in the week and the streak
+                        go(.result(result))
+                    }
                 )
                 .transition(.opacity)
 

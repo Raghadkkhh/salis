@@ -27,6 +27,7 @@ struct DiwaniyaFlowView: View {
             switch step {
             case .room:
                 DiwaniyaRoomView(players: players) { result in
+                    DailyActivity.recordPractice()   // today counts in the week and the streak
                     go(.result(result))
                 }
                 .transition(.opacity)

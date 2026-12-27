@@ -117,6 +117,27 @@ struct SampleProfileProgress: ProfileProgressProviding {
     }
 }
 
+// MARK: - نجوم الألعاب الفردية (للشارات في «حسابي»)
+// العصفور (لعبة الكلمات) والسيارة (لعبة الجمل) يضيفون نجومهم لما تخلص الجولة.
+
+enum GameStars {
+    static let wordsKey = "wordsGameStars"
+    static let sentencesKey = "sentencesGameStars"
+
+    static func words(in defaults: UserDefaults = .standard) -> Int { defaults.integer(forKey: wordsKey) }
+    static func sentences(in defaults: UserDefaults = .standard) -> Int { defaults.integer(forKey: sentencesKey) }
+
+    static func addWords(_ stars: Int, in defaults: UserDefaults = .standard) {
+        guard stars > 0 else { return }
+        defaults.set(words(in: defaults) + stars, forKey: wordsKey)
+    }
+
+    static func addSentences(_ stars: Int, in defaults: UserDefaults = .standard) {
+        guard stars > 0 else { return }
+        defaults.set(sentences(in: defaults) + stars, forKey: sentencesKey)
+    }
+}
+
 // MARK: - الأيام اللي لعب فيها المستخدم (السلسلة والتقدم الأسبوعي)
 // ⚠︎ المفتاح "practiceDays" مشترك مع الألعاب. اللعبة تنادي DailyActivity.recordPractice() لما تخلص.
 
@@ -211,8 +232,11 @@ struct ActivityProfileProgress: ProfileProgressProviding {
             .map(\.offset)
 
         return ProfileProgress(
+            wordsGameStars: GameStars.words(in: defaults),
+            sentencesGameStars: GameStars.sentences(in: defaults),
             playedDays: Set(played),
-            streakDays: DailyActivity.streak(endingOn: now, activeDays: days)
+            streakDays: DailyActivity.streak(endingOn: now, activeDays: days),
+            groupSessionsCount: GroupSessionStore.count()
         )
     }
 }

@@ -485,6 +485,9 @@ struct MountainGameView: View {
     private func finishSession() {
         guard page == .game else { return }
         result = paused ? pauseCount : count
+        // رحلتي: اليوم ينحسب، ونجوم الكلمات تنضاف للشارات
+        DailyActivity.recordPractice()
+        GameStars.addWords(result)
         page = .result
         paused = false
         resetRewardDisplay()
