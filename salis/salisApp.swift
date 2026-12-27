@@ -4,7 +4,10 @@ import SwiftUI
 struct salisApp: App {
     var body: some Scene {
         WindowGroup {
-            CarGameFlow().preferredColorScheme(.dark)
+            ContentView()
+                        .preferredColorScheme(.dark)
+                        .environment(\.layoutDirection, .rightToLeft)
+                        .environment(\.locale, Locale(identifier: "ar"))
         }
     }
 }
