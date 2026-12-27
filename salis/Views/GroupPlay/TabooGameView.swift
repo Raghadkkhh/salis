@@ -54,6 +54,8 @@ struct TabooGameView: View {
     @State private var myEarlierWords = 0
     /// For now one other player has their mic off, to show the badge. Game Center will send the real ones.
     @State private var mutedIDs: Set<UUID> = []
+    /// The 112 words in a random order, shuffled again at the start of every turn.
+    @State private var deck: [TabooWord] = TabooWordList.all.shuffled()
 
     private var meIndex: Int { players.firstIndex(where: \.isMe) ?? 0 }
 
@@ -65,6 +67,7 @@ struct TabooGameView: View {
             } else if turnIndex == meIndex {
                 TabooMyTurnView(
                     players: players,
+                    words: deck,
                     totalSeconds: totalSeconds,
                     onExit: finish,
                     onGuessed: { player, _ in
@@ -132,7 +135,7 @@ struct TabooGameView: View {
             if Task.isCancelled { return }
             elapsed += 6
             let player = players[guessers[k % guessers.count]]
-            let word = Self.sampleWords[k % Self.sampleWords.count]
+            let word = deck[k % max(deck.count, 1)]
             k += 1
             withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) {
                 points[player.id, default: 0] += 1
@@ -141,12 +144,6 @@ struct TabooGameView: View {
             latestGuess = TabooGuess(playerID: player.id, word: word)
         }
     }
-
-    static let sampleWords: [TabooWord] = [
-        TabooWord(word: "شاي", forbidden: ["كوب", "سكر", "نعناع", "حار", "إبريق"]),
-        TabooWord(word: "بحر", forbidden: ["موج", "ماء", "سباحة", "شاطئ", "أزرق"]),
-        TabooWord(word: "طيارة", forbidden: ["سفر", "مطار", "جناح", "تذكرة", "سماء"])
-    ]
 
     /// I leave (exit dialog or "ننهي اللعبة"): opens the result screen (10-E).
     private func finish() {
@@ -213,6 +210,7 @@ struct TabooGameView: View {
         // (so the popup doesn't eat the new explainer's time).
         Task {
             try? await Task.sleep(for: .seconds(2))
+            deck = TabooWordList.all.shuffled()
             withAnimation(.easeInOut(duration: 0.4)) {
                 turnWords = 0
                 turnEnded = false
