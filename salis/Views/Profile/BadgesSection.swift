@@ -76,7 +76,7 @@ struct BadgeTile: View {
 
 #Preview {
     ScrollView {
-        LazyVStack(spacing: SalisSpacing.md, pinnedViews: [.sectionHeaders]) {
+        LazyVStack(spacing: SalisSpacing.md) {
             BadgesSection(progress: ProfileProgress())
             BadgesSection(progress: ProfileProgress(wordsGameStars: 12, sentencesGameStars: 10))
         }

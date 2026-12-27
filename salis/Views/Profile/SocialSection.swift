@@ -46,7 +46,7 @@ struct SocialSection: View {
 
 #Preview {
     ScrollView {
-        LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+        LazyVStack(spacing: 0) {
             SocialSection(sessionsCount: 0)
         }
         .padding(SalisSpacing.screenMargin)
