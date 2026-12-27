@@ -235,8 +235,6 @@ struct CarGameIntroView: View {
             HStack(spacing: SalisSpacing.gutter) {
                 ForEach(CarGameIntroContent.strategies) { StrategyCard(info: $0) }
             }
-            .frame(minHeight: 152)
-            .fixedSize(horizontal: false, vertical: true)
             .padding(.top, SalisSpacing.lg)
 
             VStack(alignment: .leading, spacing: SalisSpacing.md) {
@@ -281,30 +279,51 @@ struct CarGameIntroView: View {
                 .foregroundStyle(Color("Indigo50"))
                 .padding(.horizontal, SalisSpacing.md)
                 .frame(minHeight: SalisSize.secondaryButtonHeight)
-                .background(Color("Indigo500").opacity(0.5), in: Capsule())
+                .salisGlassCapsule()
         }
     }
+}
+
+private extension View {
+    @ViewBuilder
+    func salisGlassCapsule() -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.tint(Color("Indigo500").opacity(0.35)).interactive(), in: Capsule())
+        } else {
+            self
+                .background(Color("Indigo500").opacity(0.5), in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.25), lineWidth: 1))
+        }
+    }
+}
+
+private enum StrategyCardSpacing {
+    static let height: CGFloat = 151
+    static let iconToTitle: CGFloat = 18.6
+    static let titleToDetail: CGFloat = 23.8
 }
 
 private struct StrategyCard: View {
     let info: StrategyInfo
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SalisSpacing.xxs) {
+        VStack(alignment: .leading, spacing: 0) {
             StrategyIcon(info: info)
                 .frame(maxWidth: .infinity)
-            Spacer(minLength: SalisSpacing.xs)
             Text(info.title)
                 .font(.system(.subheadline, weight: .semibold))
                 .foregroundStyle(Color("Indigo50"))
+                .padding(.top, StrategyCardSpacing.iconToTitle)
             Text(info.detail)
                 .font(.system(.caption))
                 .lineSpacing(2)
                 .foregroundStyle(Color("Indigo200"))
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, StrategyCardSpacing.titleToDetail)
         }
         .padding(SalisSpacing.sm)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(height: StrategyCardSpacing.height, alignment: .top)
         .background(Color("CardSurface"),
                     in: RoundedRectangle(cornerRadius: SalisRadius.card))
         .overlay(
@@ -323,7 +342,6 @@ private struct StrategyIcon: View {
             if UIImage(named: info.assetName) != nil {
                 Image(info.assetName)
                     .resizable()
-                    .renderingMode(.template)
                     .scaledToFit()
             } else {
                 Image(systemName: info.icon)
@@ -331,7 +349,7 @@ private struct StrategyIcon: View {
             }
         }
         .foregroundStyle(Color("Yellow500"))
-        .frame(height: 28)
+        .frame(width: 52, height: 19)
     }
 }
 
@@ -392,8 +410,32 @@ struct RoadSceneView: View {
                     .frame(height: h * 0.5)
                     .position(x: w / 2, y: h * 0.75)
 
+                LinearGradient(
+                    stops: [
+                        .init(color: Color("Indigo400").opacity(0), location: 0.0),
+                        .init(color: Color("Indigo400").opacity(0.55), location: 0.32),
+                        .init(color: Color("Indigo400").opacity(0.55), location: 0.68),
+                        .init(color: Color("Indigo400").opacity(0), location: 1.0)
+                    ],
+                    startPoint: .leading, endPoint: .trailing
+                )
+                .mask(
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                )
+                .frame(width: w, height: h * 0.48)
+                .position(x: w / 2, y: h * 0.76)
+
                 RoadShape()
                     .fill(Color("GameBlack"))
+                    .frame(width: w * 0.22, height: h * 0.48)
+                    .position(x: w / 2, y: h * 0.76)
+
+                RoadEdgesShape()
+                    .stroke(Color("Yellow500").opacity(0.85), lineWidth: 2)
+                    .frame(width: w * 0.22, height: h * 0.48)
+                    .position(x: w / 2, y: h * 0.76)
+
+                RoadDashes()
                     .frame(width: w * 0.22, height: h * 0.48)
                     .position(x: w / 2, y: h * 0.76)
 
@@ -431,6 +473,31 @@ private struct RoadShape: Shape {
         p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
         p.closeSubpath()
         return p
+    }
+}
+
+private struct RoadEdgesShape: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.midX - r.width * 0.06, y: r.minY))
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+        p.move(to: CGPoint(x: r.midX + r.width * 0.06, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+        return p
+    }
+}
+
+private struct RoadDashes: View {
+    var body: some View {
+        GeometryReader { geo in
+            ForEach(0..<6, id: \.self) { k in
+                let t = (CGFloat(k) + 0.5) / 6
+                Capsule()
+                    .fill(Color.white.opacity(0.85))
+                    .frame(width: 1.5 + 3.5 * t, height: 4 + 26 * t * t)
+                    .position(x: geo.size.width / 2, y: geo.size.height * (0.08 + 0.9 * t * t))
+            }
+        }
     }
 }
 
