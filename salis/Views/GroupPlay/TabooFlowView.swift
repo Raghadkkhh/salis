@@ -73,7 +73,11 @@ struct TabooFlowView: View {
                 TabooResultView(
                     result: result,
                     onClose: onClose,                       // ✕ → home
-                    onSave: { _, _ in onClose() },          // احفظ وكمّل → home. Later: save the ratings for رحلتي
+                    onSave: { benefit, confidence in          // احفظ وكمّل: save for رحلتي, then home
+                        GroupSessionStore.save(game: .taboo, result: result,
+                                               benefit: benefit, confidence: confidence)
+                        onClose()
+                    },
                     onPlayAgain: { go(.lobby(code: roomCode, isHost: isHost)) }   // same room, same friends
                 )
                 .transition(.opacity)

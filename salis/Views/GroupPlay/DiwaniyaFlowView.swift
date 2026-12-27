@@ -36,7 +36,11 @@ struct DiwaniyaFlowView: View {
                     players: players,
                     result: result,
                     onClose: onClose,                       // ✕ → home
-                    onSave: { _, _ in onClose() },          // احفظ وكمّل → home. Later: save for رحلتي
+                    onSave: { benefit, confidence in          // احفظ وكمّل: save for رحلتي, then home
+                        GroupSessionStore.save(game: .diwaniya, result: result,
+                                               benefit: benefit, confidence: confidence)
+                        onClose()
+                    },
                     onBackToRoom: { go(.room) }             // ارجع للديوانية
                 )
                 .transition(.opacity)
