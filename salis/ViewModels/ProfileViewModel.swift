@@ -21,8 +21,17 @@ final class ProfileViewModel {
     var isAvatarPickerPresented = false
     /// هل نافذة تعديل الاسم ظاهرة
     var isRenamePresented = false
-    /// النص اللي يكتبه المستخدم في نافذة تعديل الاسم
-    var draftName = ""
+    /// النص اللي يكتبه المستخدم في نافذة تعديل الاسم (ما يزيد عن ٢٠ حرف)
+    var draftName = "" {
+        didSet {
+            if draftName.count > Self.maxNameLength {
+                draftName = String(draftName.prefix(Self.maxNameLength))
+            }
+        }
+    }
+
+    /// أقصى طول للاسم
+    static let maxNameLength = 20
 
     @ObservationIgnored private let progressSource: ProfileProgressProviding
     @ObservationIgnored private let defaults: UserDefaults
@@ -65,11 +74,22 @@ final class ProfileViewModel {
         isRenamePresented = true
     }
 
-    /// يحفظ الاسم الجديد (ويتجاهل الفاضي)
+    /// زر «حفظ» يشتغل بس لو فيه اسم
+    var canSaveName: Bool {
+        !draftName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// يحفظ الاسم الجديد ويسكّر النافذة (ويتجاهل الفاضي)
     func saveName() {
+        guard canSaveName else { return }
         let trimmed = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
         name = trimmed
         defaults.set(trimmed, forKey: PlayerStorageKey.name)
+        isRenamePresented = false
+    }
+
+    /// يسكّر النافذة بدون حفظ
+    func cancelRenaming() {
+        isRenamePresented = false
     }
 }
