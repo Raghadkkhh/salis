@@ -69,6 +69,11 @@ struct TabooLobbyView: View {
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: GroupTheme.gutter), count: 3)
 
+    /// People who joined while I wait (by the invite or the room code).
+    /// For now they come at random; Game Center will send the real ones.
+    @State private var joined: [LobbyPlayer] = []
+    private var everyone: [LobbyPlayer] { players + joined }
+
     var body: some View {
         ZStack {
             GroupBackground()
@@ -95,6 +100,19 @@ struct TabooLobbyView: View {
                 .padding(.bottom, 16)
             }
             .padding(.horizontal, GroupTheme.margin)
+        }
+        .task { await pretendPeopleJoin() }
+    }
+
+    /// For now: someone joins every few seconds until the room is full.
+    private func pretendPeopleJoin() async {
+        let comers: [(String, Avatar)] = [("عبدالله", .boyGlasses), ("هيا", .girlHeadphones), ("ماجد", .boyHoodie)]
+        for (name, avatar) in comers {
+            try? await Task.sleep(for: .seconds(Double.random(in: 4...7)))
+            if Task.isCancelled || everyone.count >= maxPlayers { return }
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+                joined.append(LobbyPlayer(name: name, isMe: false, isReady: true, avatar: avatar))
+            }
         }
     }
 
@@ -139,18 +157,25 @@ struct TabooLobbyView: View {
 
     private var playersSection: some View {
         VStack(alignment: .leading, spacing: GroupTheme.gutter) {
-            Text("اللاعبين")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(GroupTheme.text)
+            HStack {
+                Text("اللاعبين")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(GroupTheme.text)
+                Spacer()
+                Text(countText)
+                    .font(GroupTheme.caption)
+                    .foregroundStyle(GroupTheme.textSecondary)
+                    .contentTransition(.numericText())
+            }
 
+            // Only the people in the room, then one "ادعُ صديق" after them.
+            // Whoever joins takes its place and it moves on; at 6 it goes away.
             LazyVGrid(columns: columns, spacing: GroupTheme.gutter) {
-                ForEach(players) { player in
+                ForEach(everyone) { player in
                     PlayerSlot(player: player)
+                        .transition(.scale(scale: 0.8).combined(with: .opacity))
                 }
-                ForEach(0..<emptySlots, id: \.self) { _ in
-                    EmptySlot()
-                }
-                if players.count < maxPlayers {
+                if everyone.count < maxPlayers {
                     InviteSlot(message: inviteMessage)
                 }
             }
@@ -164,9 +189,11 @@ struct TabooLobbyView: View {
         "تعال العب معي «قول بس لا تقول» في سَلس 🎙️\nرمز الغرفة: \(shownCode)"
     }
 
-    // Empty places, leaving one place for the invite button
-    private var emptySlots: Int {
-        max(0, maxPlayers - players.count - 1)
+    /// "٣ من ٦"
+    private var countText: String {
+        let now = RoomCode.arabicDigits(String(everyone.count))
+        let most = RoomCode.arabicDigits(String(maxPlayers))
+        return "\(now) من \(most)"
     }
 
     // MARK: Rules
@@ -294,21 +321,6 @@ private struct PlayerSlot: View {
         )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(player.isReady ? "\(player.name)، جاهز" : "\(player.name)، ينتظر")
-    }
-}
-
-private struct EmptySlot: View {
-    var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "plus")
-                .font(.system(size: 18))
-                .foregroundStyle(GroupTheme.indigoLight)
-            Text("مكان فاضي")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(GroupTheme.text)
-        }
-        .frame(maxWidth: .infinity, minHeight: 100)
-        .background(GroupTheme.card2, in: .rect(cornerRadius: GroupTheme.radiusCard))
     }
 }
 
