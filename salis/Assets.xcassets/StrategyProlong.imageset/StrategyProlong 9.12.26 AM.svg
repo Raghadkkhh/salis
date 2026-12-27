@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="52px" height="22px" viewBox="0 0 52 22" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+    <title>svg</title>
+    <g id="Raghad" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="Group" transform="translate(-307, -377)">
+            <g id="Content" transform="translate(0, 44)">
+                <g id="section" transform="translate(0, 220)">
+                    <g id="div" transform="translate(261, 92)">
+                        <g id="svg" transform="translate(46, 23)">
+                            <line x1="0" y1="19" x2="52" y2="19" id="Path" stroke="#3730AA" stroke-width="1.5" fill="#000000" fill-rule="nonzero"></line>
+                            <path d="M4,6 L48,6 M10,0 L4,6 L10,12 M42,0 L48,6 L42,12" id="Shape" stroke="#FFC85C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
+                        </g>
+                    </g>
+                </g>
+            </g>
+        </g>
+    </g>
+</svg>
