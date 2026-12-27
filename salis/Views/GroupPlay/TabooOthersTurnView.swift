@@ -187,6 +187,7 @@ struct TabooOthersTurnView: View {
                         .foregroundStyle(isExplaining ? GroupTheme.button : GroupTheme.textOnCard)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
+                        .padding(.vertical, 2)   // room for marks above the line (e.g. الله)
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .combine)
@@ -308,7 +309,7 @@ struct TabooWordCard: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("الممنوعة:")
-                    .font(GroupTheme.caption)
+                    .font(GroupTheme.caption.weight(.semibold))
                     .foregroundStyle(GroupTheme.forbidden)
                 ChipsFlow(spacing: 8) {
                     ForEach(word.forbidden, id: \.self) { ForbiddenChip(text: $0) }

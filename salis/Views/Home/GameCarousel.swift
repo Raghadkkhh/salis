@@ -114,10 +114,15 @@ private struct PageDots: View {
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: selectedIndex)
+        // ♿ منطقة VoiceOver ارتفاعها 44 (النقاط 8 بس، وكانت تطلع «Hit area is too small» في الفحص).
+        // الحشوة تنلغى بعدها عشان مكان النقاط في الشاشة ما يتغير.
+        .padding(.vertical, 18)
+        .contentShape(Rectangle())
         // ♿ النقاط تكرار لاختيار الكرت، فنخلي VoiceOver يقرأها جملة وحدة
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("اللعبة \(selectedIndex + 1) من \(count)",
                                  comment: "VoiceOver لنقاط الكاروسيل: رقم اللعبة الحالية من العدد الكلي"))
+        .padding(.vertical, -18)
     }
 }
 

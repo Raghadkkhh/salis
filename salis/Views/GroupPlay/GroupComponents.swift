@@ -38,6 +38,16 @@ struct IconButton: View {
     var iconSize: CGFloat = GroupTheme.iconSize
     let action: () -> Void
 
+    /// ♿ What VoiceOver says (the icon alone has no Arabic name)
+    private var label: String {
+        switch systemName {
+        case "chevron.backward", "chevron.right", "chevron.left": return "رجوع"
+        case "xmark": return "إغلاق"
+        case "rectangle.portrait.and.arrow.right": return "بطلع"
+        default: return "زر"
+        }
+    }
+
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
@@ -49,6 +59,7 @@ struct IconButton: View {
                 .frame(width: GroupTheme.minTouchSize, height: GroupTheme.minTouchSize)
                 .contentShape(Rectangle())
         }
+        .accessibilityLabel(Text(label))
     }
 }
 

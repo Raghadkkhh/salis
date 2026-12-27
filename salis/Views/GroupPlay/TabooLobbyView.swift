@@ -123,10 +123,14 @@ struct TabooLobbyView: View {
             }
             Spacer(minLength: 0)
             CardsIllustration()
+                .accessibilityHidden(true)   // decoration
         }
         .padding(GroupTheme.padding)
         .frame(maxWidth: .infinity, minHeight: 120)
         .background(GroupTheme.modal, in: .rect(cornerRadius: GroupTheme.radiusCard))
+        // ♿ VoiceOver reads the title and the line under it together
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     // MARK: Players grid
@@ -135,7 +139,7 @@ struct TabooLobbyView: View {
         VStack(alignment: .leading, spacing: GroupTheme.gutter) {
             HStack {
                 Text("اللاعبين")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(.subheadline, weight: .bold))   // 15, grows with Dynamic Type
                     .foregroundStyle(GroupTheme.text)
                 Spacer()
                 Text(countText)
@@ -205,7 +209,7 @@ struct TabooLobbyView: View {
     private var hostStartButton: some View {
         Button(action: onStart) {
             Text("انطلق")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(.body, weight: .semibold))   // 17, grows with Dynamic Type
                 .foregroundStyle(GroupTheme.buttonText)
                 .frame(maxWidth: .infinity)
                 .frame(height: GroupTheme.mainButtonHeight)
@@ -236,9 +240,13 @@ private struct PlayerSlot: View {
             }
             .environment(\.layoutDirection, .leftToRight) // keep the badge on the left, as in the design
             Text(player.isMe ? "\(player.name) (أنت)" : player.name)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(.footnote, weight: .semibold))   // 13, grows with Dynamic Type
                 .foregroundStyle(GroupTheme.text)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)                // long names shrink a little instead of cutting
+                .padding(.vertical, 2)                  // room for marks above the line (e.g. الله)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 6)
         }
         .frame(maxWidth: .infinity, minHeight: 100)
         .background(GroupTheme.card, in: .rect(cornerRadius: GroupTheme.radiusCard))
@@ -263,7 +271,7 @@ private struct InviteSlot: View {
                     .font(.system(size: 18))
                     .foregroundStyle(GroupTheme.button)
                 Text("ادعُ صديق")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(.footnote, weight: .semibold))   // 13, grows with Dynamic Type
                     .foregroundStyle(GroupTheme.text)
             }
             .frame(maxWidth: .infinity, minHeight: 100)
@@ -291,8 +299,9 @@ private struct RuleItem: View {
                 .frame(width: 20, height: 20)
                 .frame(width: 40, height: 40)
                 .background(GroupTheme.glowTop, in: .rect(cornerRadius: GroupTheme.radiusNumber))
+                .accessibilityHidden(true)   // decoration: the text says it
             Text(text)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(.footnote, weight: .semibold))   // 13, grows with Dynamic Type
                 .foregroundStyle(GroupTheme.text)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)

@@ -178,6 +178,7 @@ struct TabooMyTurnView: View {
                         .foregroundStyle(player.isMe ? GroupTheme.button : GroupTheme.textOnCard)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
+                        .padding(.vertical, 2)   // room for marks above the line (e.g. الله)
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .combine)
@@ -238,7 +239,7 @@ struct TabooMyTurnView: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("لا تقول:")
-                    .font(GroupTheme.caption)
+                    .font(GroupTheme.caption.weight(.semibold))
                     .foregroundStyle(GroupTheme.forbidden)
                 ChipsFlow(spacing: 8) {
                     ForEach(current.forbidden, id: \.self) { ForbiddenChip(text: $0) }
