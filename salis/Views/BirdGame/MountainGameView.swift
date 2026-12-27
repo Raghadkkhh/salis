@@ -97,7 +97,6 @@ struct MountainGameView: View {
             }
         }
         .ignoresSafeArea()
-        .statusBarHidden(true)
         .toolbar(.hidden, for: .navigationBar)
         .environment(\.layoutDirection, .leftToRight)
         .environment(\.locale, Locale(identifier: "ar"))
@@ -122,9 +121,9 @@ struct MountainGameView: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Ref.text)
+                .foregroundStyle(Color("Indigo50"))
                 .frame(width: 40, height: 40)
-                .background(Ref.control, in: Circle())
+                .background(Color.white.opacity(SalisIcon.buttonBackgroundOpacity), in: Circle())
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -240,14 +239,15 @@ struct MountainGameView: View {
             }.at(104,64,160,12).accessibilityLabel("تقدم التمرين")
                 .accessibilityValue("\(paused ? pauseCount : count) من 5")
             HStack(spacing:8) {
-                Text(arabic(paused ? pauseCount : shownCount) + "/٥").labelStyle(15,.bold)
+                Text(arabic(paused ? pauseCount : shownCount) + "/٥").labelStyle(15,.bold,Ref.yellow)
                     .contentTransition(.numericText())
                 Image(systemName:"star.fill").labelStyle(16,.semibold,Ref.yellow)
             }.scaleEffect(badgePulse ? 1.13 : 1)
                 .frame(width:72,height:40)
                 .accessibilityLabel("النجوم")
                 .accessibilityValue("\(paused ? pauseCount : count) من 5")
-                .background(Ref.inner,in:Capsule()).overlay(Capsule().strokeBorder(Ref.border,lineWidth:1))
+                .background(Color("Indigo500").opacity(0.45),in:Capsule())
+                .overlay(Capsule().strokeBorder(Color("Indigo500"),lineWidth:1))
                 .at(20,48,72,40)
             VStack(spacing:8) {
                 Text("التكرار \(arabic(min(5,(paused ? pauseCount : count)+1))) من ٥")
@@ -256,23 +256,8 @@ struct MountainGameView: View {
                     .lineLimit(1).minimumScaleFactor(0.5)
                     .accessibilityAddTraits(.isHeader)
             }.frame(width:176,height:112)
-                .background {
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(.ultraThinMaterial)
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 16)
-                                .fill(LinearGradient(colors: [Ref.glass.opacity(0.66), Ref.glass.opacity(0.30)],
-                                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                        }
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 16)
-                                .strokeBorder(LinearGradient(colors: [Ref.glassEdge.opacity(0.9),
-                                                                      Ref.glassEdge.opacity(0.42)],
-                                                             startPoint: .topLeading, endPoint: .bottomTrailing),
-                                              lineWidth: 1)
-                        }
-                }
-                .shadow(color: Ref.navy.opacity(0.10), radius: 10, x: 0, y: 5)
+                .background(Color("GlowBottom"), in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color("Indigo500"), lineWidth: 1))
                 .at(112,112,176,112)
             if let flight {
                 SalisFlyingStar(flight: flight)
@@ -369,13 +354,13 @@ struct MountainGameView: View {
             VStack(spacing:4) {
                 Image(systemName:result > 0 ? "star.fill" : "star")
                     .labelStyle(16,.semibold,result > 0 ? Ref.yellow : Ref.tertiary)
-                    .frame(width:32,height:32).background(Ref.control,in:Circle())
+                    .frame(width:32,height:32).background(Color("Indigo500").opacity(0.35),in:Circle())
                 Text(arabic(result)).labelStyle(22,.bold)
                 Text("نجوم مكتسبة").labelStyle(13,.regular,Ref.secondary)
             }.at(207,480,154,88)
             VStack(spacing:4) {
                 Image(systemName:"checkmark").labelStyle(16,.semibold,Ref.orange)
-                    .frame(width:32,height:32).background(Ref.control,in:Circle())
+                    .frame(width:32,height:32).background(Color("Indigo500").opacity(0.35),in:Circle())
                 Text(arabic(result)+"/٥").labelStyle(22,.bold)
                 Text("التقدم").labelStyle(13,.regular,Ref.secondary)
             }.at(32,480,154,88)
@@ -428,7 +413,7 @@ struct MountainGameView: View {
             box(16,68,361,712,Ref.surface,24,border:true)
             round("xmark",label:"إغلاق شرح اللعبة",x:32,y:88) { player?.pause(); tutorial=false }
             Text("شرح اللعبة").labelStyle(15,.semibold)
-                .frame(width:93,height:40).background(Ref.control,in:Capsule()).at(268,88,93,40)
+                .frame(width:93,height:40).background(Color("Indigo500").opacity(0.35),in:Capsule()).at(268,88,93,40)
             if let player {
                 VideoPlayer(player:player).at(32,148,329,348)
             } else {
@@ -449,7 +434,7 @@ struct MountainGameView: View {
             rightText("نفس مريح، ثم قل الكلمة بهدوء.\nعند نزول العصفور خذ راحتك واستعد للجبل التالي.\nتقدر توقف في أي وقت.",48,580,297,76,size:15,color:Ref.secondary)
             Button { if let player { player.seek(to:.zero); player.play() } } label: {
                 Image(systemName:"arrow.counterclockwise").labelStyle(20,.semibold)
-                    .frame(width:56,height:56).background(Ref.control,in:Circle())
+                    .frame(width:56,height:56).background(Color("Indigo500").opacity(0.35),in:Circle())
             }.disabled(player == nil).buttonStyle(.plain).at(124,696,56,56)
             Button { player?.pause(); tutorial=false } label: {
                 Image(systemName:"arrow.left").labelStyle(24,.semibold,Ref.navy)
