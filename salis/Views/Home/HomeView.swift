@@ -19,14 +19,19 @@ struct HomeView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.hidden)
+            // Haptics: swiping to another game = selection
+            .sensoryFeedback(.selection, trigger: viewModel.selectedIndex)
             .background { HomeBackground() }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: HomeRoute.self) { route in
                 destination(for: route)
             }
         }
+        // Haptics (team rule): every button = a light tap
+        .buttonStyle(GroupTapStyle())
         .sheet(isPresented: $viewModel.isAboutPresented) {
             AboutSheetView()
+                .buttonStyle(GroupTapStyle())
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(SalisRadius.sheet)
@@ -41,6 +46,7 @@ struct HomeView: View {
         ) {
             soloGameView
                 .preferredColorScheme(.dark)
+                .buttonStyle(GroupTapStyle())   // light tap on every button
         }
         // نحدّث الأيام لما يرجع للتطبيق (ممكن صار يوم جديد)…
         .onChange(of: scenePhase) { _, phase in
@@ -176,7 +182,7 @@ struct HomeTopBar: View {
                     Circle().strokeBorder(SalisColors.yellow500, lineWidth: SalisBorder.selected)
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(GroupTapStyle())
         .accessibilityLabel(Text("الملف الشخصي", comment: "زر الأفاتار في الهوم — يفتح الملف الشخصي"))
     }
 
@@ -197,7 +203,7 @@ struct HomeTopBar: View {
                 .frame(width: SalisSize.minTouchTarget, height: SalisSize.minTouchTarget)
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(GroupTapStyle())
         .accessibilityLabel(Text("عن سلس", comment: "زر المعلومات في الهوم — يفتح شيت عن سلس"))
     }
 }

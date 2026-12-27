@@ -79,7 +79,7 @@ struct GameCarousel: View {
         } label: {
             GameCardView(game: game)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(GroupTapStyle())
         // الكرت يكبر ويوضح وهو يقرب من النص، ويصغر ويبهت وهو يبعد — مع الإصبع
         .scrollTransition(.interactive, axis: .horizontal) { content, phase in
             content

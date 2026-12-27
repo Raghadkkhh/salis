@@ -72,6 +72,8 @@ struct SalisSplashView: View {
         .task {
             // في التطبيق الحقيقي: نوقف الانميشن بعد ما يثبت على الشعار والكلام، وبعدها ننتقل للهوم
             guard !loops else { return }
+            // اهتزاز خفيف وهادي وهو يتحرك، لين يوصل كلمة «سلس» (٦٠٪ من الدورة)
+            if !reduceMotion { Task { await movingHaptics() } }
             // مع Reduce Motion كل شي يطلع على طول، فنستنى وقت القراية بس
             let showTime = reduceMotion ? 0 : duration * 0.9 + 0.1
             try? await Task.sleep(for: .seconds(showTime))
@@ -79,6 +81,22 @@ struct SalisSplashView: View {
             try? await Task.sleep(for: .seconds(readingTime + (reduceMotion ? 1.5 : 0)))
             guard !Task.isCancelled else { return }
             onFinish()
+        }
+    }
+
+    // MARK: - الاهتزاز
+
+    /// نقرات خفيفة جداً كل ربع ثانية، بس وقت ما الخطوط تتموّج:
+    /// تبدأ مع أول موجة (١٤٪ من الدورة ≈ ٠٫٩ ث) وتوقف مع آخر موجة (٥١٪ ≈ ٣٫١ ث)
+    @MainActor
+    private func movingHaptics() async {
+        let generator = UIImpactFeedbackGenerator(style: .soft)
+        generator.prepare()
+        let start = startDate
+        try? await Task.sleep(for: .seconds(max(0, duration * 0.144 - Date().timeIntervalSince(start))))
+        while Date().timeIntervalSince(start) < duration * 0.511, !Task.isCancelled {
+            generator.impactOccurred(intensity: 0.35)
+            try? await Task.sleep(for: .milliseconds(250))
         }
     }
 

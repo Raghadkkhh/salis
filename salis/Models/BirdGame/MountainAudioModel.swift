@@ -48,6 +48,8 @@ final class MountainAudioModel {
         captureID = id
         do {
             try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker])
+            // Haptics must still work while the mic records (iOS turns them off by default)
+            try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
             try session.setActive(true)
             sessionActive = true
             // V6 device log: route=["MicrophoneWired"]. Prefer built-in

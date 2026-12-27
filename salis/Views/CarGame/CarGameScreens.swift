@@ -172,7 +172,7 @@ struct CarGamePickerView: View {
                                         .stroke(Color("Indigo500"), lineWidth: SalisBorder.regular)
                                 )
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(GroupTapStyle())
                         }
                     }
                 }

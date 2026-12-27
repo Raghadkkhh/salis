@@ -113,6 +113,9 @@ struct MountainGameView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .background && page == .game && (vm.running || vm.starting) { pause() }
         }
+        // Haptics (team rule): a star = success, the result screen = success
+        .sensoryFeedback(.success, trigger: count) { old, new in page == .game && new > old }
+        .sensoryFeedback(.success, trigger: page) { _, new in new == .result }
         .onDisappear { player?.pause(); vm.stop() }
     }
 
@@ -127,7 +130,7 @@ struct MountainGameView: View {
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(GroupTapStyle())
         .accessibilityLabel(label)
         .at(x-2,y-2,44,44)
     }
@@ -144,7 +147,7 @@ struct MountainGameView: View {
                 }
                 // The transparent secondary button must be tappable edge to edge.
                 .contentShape(Rectangle())
-        }.buttonStyle(.plain).at(20,y,353,56)
+        }.buttonStyle(GroupTapStyle()).at(20,y,353,56)
     }
     private func box(_ x:CGFloat,_ y:CGFloat,_ w:CGFloat,_ h:CGFloat,
                      _ color:Color,_ radius:CGFloat = 16, border:Bool = false) -> some View {
@@ -167,7 +170,7 @@ struct MountainGameView: View {
             Ref.bg
             ExactLandscape(position:0.14, completed:0, showHint:false, hint:"", compact:true)
                 .at(0,0,393,264)
-            round("chevron.right",label:"رجوع",x:333,y:48) { dismiss() }
+            round("chevron.right",label:"رجوع",x:333,y:62) { dismiss() }
             box(0,264,393,588,Ref.panel,24)
             rightText("هضبة الكلمات",140,280,233,36,size:28,weight:.bold)
             rightText("٥ تكرارات",180,320,193,20,size:15,color:Ref.secondary)
@@ -176,7 +179,7 @@ struct MountainGameView: View {
                     .frame(width:96,height:36)
                     .background(Ref.card,in:Capsule())
                     .overlay(Capsule().strokeBorder(Ref.border,lineWidth:1))
-            }.buttonStyle(.plain).at(20,288,96,36)
+            }.buttonStyle(GroupTapStyle()).at(20,288,96,36)
             strategyCard(x:201, title:"البدء السهل", detail:"ابدأ الصوت تدريجيًا\nوبلطف.", asset:"ExactEasyIcon")
             strategyCard(x:20, title:"التلامس الخفيف",detail:"انطق الحروف بلمسة\nخفيفة دون ضغط.",asset:"ExactLightIcon")
             rightText("كيف تلعب؟",20,524,353,28,weight:.semibold)
@@ -223,10 +226,10 @@ struct MountainGameView: View {
             // Entire game canvas, as in 8-B. No added cards or navigation header.
             ExactLandscape(position:paused ? pausePosition : vm.exercise.position, completed:paused ? pauseCount : count,
                            showHint:true, hint:gameHint, compact:false)
-            round("rectangle.portrait.and.arrow.right",label:"إنهاء التمرين",x:333,y:48) {
+            round("rectangle.portrait.and.arrow.right",label:"إنهاء التمرين",x:333,y:62) {
                 confirmExit = true
             }
-            round("pause.fill",label:"إيقاف التمرين",x:285,y:48) {
+            round("pause.fill",label:"إيقاف التمرين",x:285,y:62) {
                 if !paused { pause() }
             }
             ZStack(alignment:.trailing) {
@@ -236,7 +239,7 @@ struct MountainGameView: View {
                 Circle().fill(Ref.orange).overlay(Circle().strokeBorder(Ref.navy,lineWidth:1.5))
                     .frame(width:16,height:16)
                     .offset(x:-max(0,min(144,CGFloat(Double(paused ? pauseCount : count)/5)*144)))
-            }.at(104,64,160,12).accessibilityLabel("تقدم التمرين")
+            }.at(104,78,160,12).accessibilityLabel("تقدم التمرين")
                 .accessibilityValue("\(paused ? pauseCount : count) من 5")
             HStack(spacing:8) {
                 Text(arabic(paused ? pauseCount : shownCount) + "/٥").labelStyle(15,.bold,Ref.yellow)
@@ -248,7 +251,7 @@ struct MountainGameView: View {
                 .accessibilityValue("\(paused ? pauseCount : count) من 5")
                 .background(Color("Indigo500").opacity(0.45),in:Capsule())
                 .overlay(Capsule().strokeBorder(Color("Indigo500"),lineWidth:1))
-                .at(20,48,72,40)
+                .at(20,62,72,40)
             VStack(spacing:8) {
                 Text("التكرار \(arabic(min(5,(paused ? pauseCount : count)+1))) من ٥")
                     .labelStyle(13,.semibold,Ref.secondary)
@@ -258,7 +261,7 @@ struct MountainGameView: View {
             }.frame(width:176,height:112)
                 .background(Color("GlowBottom"), in: RoundedRectangle(cornerRadius: 16))
                 .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color("Indigo500"), lineWidth: 1))
-                .at(112,112,176,112)
+                .at(112,126,176,112)
             if let flight {
                 SalisFlyingStar(flight: flight)
                     .frame(width:393,height:852).allowsHitTesting(false)
@@ -291,12 +294,12 @@ struct MountainGameView: View {
             Button { confirmExit = false } label: {
                 Text("بكمل التمرين").labelStyle(17,.semibold,Ref.navy)
                     .frame(width:305,height:56).background(Ref.yellow,in:RoundedRectangle(cornerRadius:12))
-            }.buttonStyle(.plain).at(44,452,305,56)
+            }.buttonStyle(GroupTapStyle()).at(44,452,305,56)
             Button {
                 confirmExit = false
                 finishSession()
             } label: { Text("بطلع").labelStyle(17,.semibold,Color("Coral400")).frame(width:305,height:44).contentShape(Rectangle()) }
-                .buttonStyle(.plain).at(44,518,305,44)
+                .buttonStyle(GroupTapStyle()).at(44,518,305,44)
         }
     }
     private var gameHint:String {
@@ -332,11 +335,11 @@ struct MountainGameView: View {
             Button { start() } label: {
                 Text("تمرين جديد").labelStyle(17,.semibold,Ref.navy)
                     .frame(width:305,height:56).background(Ref.yellow,in:RoundedRectangle(cornerRadius:12))
-            }.buttonStyle(.plain).at(44,vm.error == nil ? 422 : 460,305,56)
+            }.buttonStyle(GroupTapStyle()).at(44,vm.error == nil ? 422 : 460,305,56)
             Button {
                 finishSession()
             } label: { Text("إنهاء").labelStyle(17,.semibold).frame(width:305,height:44).contentShape(Rectangle()) }
-                .buttonStyle(.plain).at(44,vm.error == nil ? 488 : 526,305,44)
+                .buttonStyle(GroupTapStyle()).at(44,vm.error == nil ? 488 : 526,305,44)
         }
     }
     private var resultPage: some View {
@@ -374,7 +377,7 @@ struct MountainGameView: View {
             Text("هضبة الكلمات").labelStyle(15,.semibold)
                 .frame(width:144,height:32).background(Ref.inner,in:Capsule())
                 .overlay(Capsule().strokeBorder(Ref.border,lineWidth:1)).at(20,70,144,32)
-            Button("تخطّي") { leave() }.labelStyle(15,.semibold).buttonStyle(.plain).at(309,64,64,44)
+            Button("تخطّي") { leave() }.labelStyle(15,.semibold).buttonStyle(GroupTapStyle()).at(309,64,64,44)
             rightText("كيف كانت التجربة؟",20,120,353,36,size:22,weight:.bold)
             rightText("ركّز على تطبيق الاستراتيجية، لا طلاقة الكلام.",20,162,353,24,size:13,color:Ref.secondary)
             box(0,204,393,648,Ref.panel,28)
@@ -405,7 +408,7 @@ struct MountainGameView: View {
                         .allowsHitTesting(false)
                 }
                 .contentShape(Rectangle())
-        }.buttonStyle(.plain).at(x,y,w,h).accessibilityAddTraits(selected ? .isSelected : [])
+        }.buttonStyle(GroupTapStyle()).at(x,y,w,h).accessibilityAddTraits(selected ? .isSelected : [])
     }
     private var tutorialPage: some View {
         ZStack {
@@ -435,11 +438,11 @@ struct MountainGameView: View {
             Button { if let player { player.seek(to:.zero); player.play() } } label: {
                 Image(systemName:"arrow.counterclockwise").labelStyle(20,.semibold)
                     .frame(width:56,height:56).background(Color("Indigo500").opacity(0.35),in:Circle())
-            }.disabled(player == nil).buttonStyle(.plain).at(124,696,56,56)
+            }.disabled(player == nil).buttonStyle(GroupTapStyle()).at(124,696,56,56)
             Button { player?.pause(); tutorial=false } label: {
                 Image(systemName:"arrow.left").labelStyle(24,.semibold,Ref.navy)
                     .frame(width:64,height:64).background(Ref.yellow,in:Circle())
-            }.buttonStyle(.plain).at(196,692,64,64).accessibilityLabel("كمّل")
+            }.buttonStyle(GroupTapStyle()).at(196,692,64,64).accessibilityLabel("كمّل")
         }
     }
     private func openTutorial() {

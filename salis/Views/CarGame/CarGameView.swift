@@ -57,6 +57,10 @@ struct CarGameView: View {
             }
         }
         .onDisappear { viewModel.stop() }
+        // Haptics: the car vibrates only when it reaches a bump (time to breathe)
+        .sensoryFeedback(.impact(weight: .medium), trigger: viewModel.state) { _, new in
+            new == .atBump
+        }
         .onChange(of: viewModel.state) { _, newState in
             guard newState == .finished else { return }
 
