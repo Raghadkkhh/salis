@@ -90,12 +90,12 @@ struct SalisSplashView: View {
     /// تبدأ مع أول موجة (١٤٪ من الدورة ≈ ٠٫٩ ث) وتوقف مع آخر موجة (٥١٪ ≈ ٣٫١ ث)
     @MainActor
     private func movingHaptics() async {
-        let generator = UIImpactFeedbackGenerator(style: .soft)
+        let generator = UIImpactFeedbackGenerator(style: .rigid)
         generator.prepare()
         let start = startDate
         try? await Task.sleep(for: .seconds(max(0, duration * 0.144 - Date().timeIntervalSince(start))))
         while Date().timeIntervalSince(start) < duration * 0.511, !Task.isCancelled {
-            generator.impactOccurred(intensity: 0.35)
+            generator.impactOccurred(intensity: 0.85)
             try? await Task.sleep(for: .milliseconds(250))
         }
     }
