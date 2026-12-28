@@ -49,6 +49,7 @@ final class CarGameViewModel {
     var isPaused = false
     var points = 0
     private(set) var rewardTick = 0
+    private(set) var speakNudge = 0
     private(set) var rewardCount = 0
     var debugHold = false
     var debugBreath = false
