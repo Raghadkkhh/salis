@@ -611,13 +611,6 @@ struct CarTutorialView: View {
 
     private var header: some View {
         HStack {
-            Text("شرح اللعبة")
-                .font(SalisFont.secondary.weight(.semibold))
-                .foregroundStyle(Color("Indigo50"))
-                .padding(.horizontal, SalisSpacing.md)
-                .frame(minHeight: SalisSize.secondaryButtonHeight)
-                .background(Color("Indigo500").opacity(0.5), in: Capsule())
-            Spacer()
             Button(action: onClose) {
                 Image(systemName: "xmark")
                     .font(.system(size: SalisIcon.close, weight: .semibold))
@@ -627,6 +620,13 @@ struct CarTutorialView: View {
             }
             .frame(minWidth: SalisSize.minTouchTarget, minHeight: SalisSize.minTouchTarget)
             .accessibilityLabel("إغلاق")
+            Spacer()
+            Text("شرح اللعبة")
+                .font(SalisFont.secondary.weight(.semibold))
+                .foregroundStyle(Color("Indigo50"))
+                .padding(.horizontal, SalisSpacing.md)
+                .frame(minHeight: SalisSize.secondaryButtonHeight)
+                .background(Color("Indigo500").opacity(0.5), in: Capsule())
         }
     }
 
@@ -722,6 +722,9 @@ struct CarResultView: View {
     var onPlayAgain: () -> Void = {}
     var onClose: () -> Void = {}
 
+    @State private var filledStars = 0
+    @State private var shownCount = 0
+
     var body: some View {
         ZStack {
             Color("GameBlack").ignoresSafeArea()
@@ -744,14 +747,40 @@ struct CarResultView: View {
             }
             .padding(SalisSpacing.screenMargin)
         }
+        .sensoryFeedback(.success, trigger: shownCount) { old, new in
+            new > old
+        }
+        .task { await revealStars() }
+    }
+
+    private func revealStars() async {
+        try? await Task.sleep(for: .milliseconds(150))
+        let total = min(viewModel.points, viewModel.sentenceCount)
+        guard total > 0 else { return }
+        for index in 1...total {
+            filledStars = index
+            withAnimation(.easeOut(duration: 0.2)) { shownCount = index }
+            try? await Task.sleep(for: .milliseconds(650))
+        }
+    }
+
+    private func starSlot(_ index: Int, size: CGFloat, x: CGFloat, y: CGFloat) -> some View {
+        ZStack {
+            Image(systemName: "star")
+                .font(.system(size: size))
+                .foregroundStyle(Color("Indigo300"))
+            Image(systemName: "star.fill")
+                .font(.system(size: size))
+                .foregroundStyle(Color("Yellow500"))
+                .scaleEffect(filledStars > index ? 1 : 0.2)
+                .opacity(filledStars > index ? 1 : 0)
+                .animation(.spring(duration: 0.5, bounce: 0.5), value: filledStars)
+        }
+        .offset(x: x, y: y)
     }
 
     private var header: some View {
         HStack {
-            Text("نتيجة التمرين")
-                .font(SalisFont.secondary.weight(.semibold))
-                .foregroundStyle(Color("Indigo50"))
-            Spacer()
             Button(action: onClose) {
                 Image(systemName: "xmark")
                     .font(.system(size: SalisIcon.close, weight: .semibold))
@@ -761,6 +790,10 @@ struct CarResultView: View {
             }
             .frame(minWidth: SalisSize.minTouchTarget, minHeight: SalisSize.minTouchTarget)
             .accessibilityLabel("إغلاق")
+            Spacer()
+            Text("نتيجة التمرين")
+                .font(SalisFont.secondary.weight(.semibold))
+                .foregroundStyle(Color("Indigo50"))
         }
     }
 
@@ -768,13 +801,9 @@ struct CarResultView: View {
         ZStack {
             Circle().fill(Color("GlowBottom")).frame(width: 172, height: 172)
             Circle().stroke(Color("Indigo500"), lineWidth: SalisBorder.regular).frame(width: 148, height: 148)
-            Image(systemName: "star.fill")
-                .font(.system(size: 80))
-                .foregroundStyle(Color("Yellow500"))
-            Image(systemName: "star.fill").font(.system(size: 34))
-                .foregroundStyle(Color("Yellow500")).offset(x: -96, y: -36)
-            Image(systemName: "star.fill").font(.system(size: 34))
-                .foregroundStyle(Color("Yellow500")).offset(x: 96, y: -36)
+            starSlot(0, size: 34, x: 96, y: -36)
+            starSlot(1, size: 80, x: 0, y: 0)
+            starSlot(2, size: 34, x: -96, y: -36)
             Circle().fill(Color("Indigo200")).frame(width: 6, height: 6).offset(x: -104, y: -78)
             Circle().fill(Color("Indigo50")).frame(width: 5, height: 5).offset(x: 104, y: -80)
             Circle().fill(Color("Coral500")).frame(width: 6, height: 6).offset(x: -112, y: 6)
@@ -786,7 +815,7 @@ struct CarResultView: View {
 
     private var statsCard: some View {
         HStack {
-            stat(value: "\(viewModel.points)/\(viewModel.sentenceCount)", label: "نجوم",
+            stat(value: "\(shownCount)/\(viewModel.sentenceCount)", label: "نجوم",
                  icon: "star.fill", tint: Color("Indigo50"), iconColor: Color("Yellow500"))
             Divider().overlay(Color("Indigo500"))
             stat(value: "\(viewModel.results.count)/\(viewModel.totalBumps)", label: "مطبّات عدّيتها",

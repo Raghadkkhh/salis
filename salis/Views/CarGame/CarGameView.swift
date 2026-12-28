@@ -28,7 +28,8 @@ struct CarGameView: View {
                 bumps: viewModel.bumps,
                 nextBump: viewModel.nextBump,
                 atBump: viewModel.state == .atBump,
-                breath: (viewModel.liveDB - viewModel.floorDB) / 30
+                breath: (viewModel.liveDB - viewModel.floorDB) / 30,
+                nudge: viewModel.speakNudge
             )
             .ignoresSafeArea()
 
@@ -57,6 +58,7 @@ struct CarGameView: View {
         .onChange(of: viewModel.rewardTick) { _, _ in
             launchStars(viewModel.rewardCount)
         }
+        .sensoryFeedback(.warning, trigger: viewModel.speakNudge)
         .sensoryFeedback(.success, trigger: displayedStars) { old, new in
             new > old
         }
@@ -71,9 +73,6 @@ struct CarGameView: View {
             }
         }
         .onDisappear { viewModel.stop() }
-        .sensoryFeedback(.impact(weight: .heavy, intensity: 1.0), trigger: viewModel.state) { _, new in
-            new == .atBump
-        }
         .onChange(of: viewModel.state) { _, newState in
             guard newState == .finished else { return }
 
@@ -464,6 +463,7 @@ private struct PlayRoadView: View {
     let nextBump: Int
     let atBump: Bool
     let breath: Double
+    let nudge: Int
 
     private let focal: CGFloat = 260
     private let noseOffset: CGFloat = 50
@@ -524,7 +524,8 @@ private struct PlayRoadView: View {
                     let s = scale(d)
                     BumpBand(width: roadHalfAtCar * 2 * s * 0.92, height: 18 * s,
                              active: atBump && i == nextBump,
-                             breath: i == nextBump ? breath : 0)
+                             breath: i == nextBump ? breath : 0,
+                             nudge: nudge)
                         .position(x: cx, y: screenY(s, horizon, carY))
                         .opacity(d > -focal * 0.5 && d < 1400 ? 1 : 0)
                 }
@@ -566,6 +567,7 @@ private struct BumpBand: View {
     let height: CGFloat
     let active: Bool
     let breath: Double
+    let nudge: Int
 
     var body: some View {
         ZStack {
@@ -587,6 +589,17 @@ private struct BumpBand: View {
                     .padding(.vertical, SalisSpacing.xs)
                     .background(Color("Yellow500"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
                     .fixedSize()
+                    .keyframeAnimator(initialValue: CGFloat(0), trigger: nudge) { content, x in
+                        content.offset(x: x)
+                    } keyframes: { _ in
+                        KeyframeTrack {
+                            LinearKeyframe(12, duration: 0.05)
+                            LinearKeyframe(-12, duration: 0.1)
+                            LinearKeyframe(8, duration: 0.1)
+                            LinearKeyframe(-8, duration: 0.1)
+                            LinearKeyframe(0, duration: 0.05)
+                        }
+                    }
                     .offset(y: -(max(height, 1) / 2) - 28)
                     .transition(.opacity)
             }
