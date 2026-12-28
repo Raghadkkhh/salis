@@ -48,6 +48,8 @@ final class CarGameViewModel {
     var isMoving = false
     var isPaused = false
     var points = 0
+    private(set) var rewardTick = 0
+    private(set) var rewardCount = 0
     var debugHold = false
     var debugBreath = false
     private(set) var userRecordings: [String: URL] = [:]
@@ -63,6 +65,7 @@ final class CarGameViewModel {
     @ObservationIgnored private var lastTokens: [String] = []
     @ObservationIgnored private var voicedAccum = 0.0
     @ObservationIgnored private var tokensEverArrived = false
+    @ObservationIgnored var onStarEarned: (() -> Void)?
 
     init() {
         let s = SpeechAudioSink()
@@ -177,7 +180,7 @@ final class CarGameViewModel {
         pickSentences()
         travelled = 0; nextBump = 0; breathProgress = 0
         hint = nil; message = nil; readingsCount = 0
-        isPaused = false; points = 0
+        isPaused = false; points = 0; rewardCount = 0
         results = []; awaitingOnset = false; debugBreathTime = 0; isMoving = false
         heard = ""; consumed = 0; lastTokens = []
         speechStatus = ""; voicedAccum = 0; tokensEverArrived = false
@@ -363,15 +366,23 @@ final class CarGameViewModel {
 
     private func completeSentence() {
         endRecording()
-        points += 1
-        guard sentenceIndex + 1 < sentences.count else { finish(); return }
         state = .sentenceDone
         hint = "أحسنت! خلّصت الجملة \(sentenceIndex + 1) من \(sentences.count) 🎉"
+        points += 1
+        onStarEarned?()
+        rewardCount = 1
+        rewardTick += 1
+        let wait = max(CarTuning.betweenSentences, Double(rewardCount) * 0.28 + 1.7)
         let finished = sentenceIndex
+        let isLast = sentenceIndex + 1 >= sentences.count
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(CarTuning.betweenSentences))
+            try? await Task.sleep(for: .seconds(wait))
             guard let self, self.state == .sentenceDone, self.sentenceIndex == finished else { return }
-            self.startSentence(finished + 1)
+            if isLast {
+                self.finish()
+            } else {
+                self.startSentence(finished + 1)
+            }
         }
     }
 

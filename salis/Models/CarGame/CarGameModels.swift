@@ -33,14 +33,27 @@ struct GameSentence {
 }
 
 enum CarGameProfile {
-    static var userName = "نور"
+    static let nameKey = "playerName"
+
+    static var userName: String {
+        (UserDefaults.standard.string(forKey: nameKey) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static var hasSpeakableName: Bool {
+        let name = userName
+        guard !name.isEmpty else { return false }
+        let hasArabic = name.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) }
+        let hasLatin = name.unicodeScalars.contains { ($0.value >= 0x41 && $0.value <= 0x5A) || ($0.value >= 0x61 && $0.value <= 0x7A) }
+        return hasArabic && !hasLatin
+    }
 }
 
 extension GameSentence {
 
     static var pool: [GameSentence] {
         let name = CarGameProfile.userName
-        return [
+        let all = [
             GameSentence(id: "s01", phrases: ["عندي اختبار", "بكرة الصبح", "وأبغى أراجع"]),
             GameSentence(id: "s02", phrases: ["أنا في الطريق", "بعد شوي راح", "أوصل إن شاء الله"]),
             GameSentence(id: "s03", phrases: ["أبغى أغيّر موعدي", "من الأحد", "إلى الثلاثاء"]),
@@ -60,6 +73,10 @@ extension GameSentence {
             GameSentence(id: "s17", phrases: ["صباح الخير", "كيف الحال", "معك \(name)"]),
             GameSentence(id: "s18", phrases: ["أعجبني", "هذا المنتج", "بكم سعره"])
         ]
+        guard CarGameProfile.hasSpeakableName else {
+            return all.filter { $0.id != "s16" && $0.id != "s17" }
+        }
+        return all
     }
 }
 

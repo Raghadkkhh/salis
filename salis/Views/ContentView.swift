@@ -14,7 +14,6 @@ struct ContentView: View {
     @State private var showStartButton = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// True until the user finishes onboarding once.
     private var isFirstLaunch: Bool { appViewModel.profile == nil }
 
     var body: some View {
@@ -40,11 +39,8 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - Splash
-
     private var splash: some View {
         SalisSplashView(onFinish: {
-            // Returning users go straight to home. New users tap the button.
             if !isFirstLaunch { closeSplash() }
         })
         .overlay(alignment: .bottom) {
@@ -62,7 +58,6 @@ struct ContentView: View {
         }
         .ignoresSafeArea()
         .task {
-            // The button appears once the splash text is showing.
             try? await Task.sleep(for: .seconds(reduceMotion ? 0.5 : 4.5))
             withAnimation(.easeOut(duration: 0.4)) {
                 showStartButton = true
@@ -77,7 +72,6 @@ struct ContentView: View {
     }
 }
 
-/// Shows the current onboarding screen.
 private struct OnboardingFlow: View {
     let viewModel: OnboardingViewModel
 
@@ -92,6 +86,9 @@ private struct OnboardingFlow: View {
                     .transition(.opacity)
             case .goals:
                 GoalsView(viewModel: viewModel)
+                    .transition(.opacity)
+            case .profile:
+                ProfileSetupView(viewModel: viewModel)
                     .transition(.opacity)
             }
         }

@@ -35,6 +35,12 @@ struct CarGameFlow: View {
         }
         .environment(\.layoutDirection, .rightToLeft)
         .environment(\.locale, Locale(identifier: "ar_SA"))
+        .onAppear {
+            viewModel.onStarEarned = {
+                DailyActivity.recordPractice()
+                GameStars.addSentences(1)
+            }
+        }
     }
 
     @ViewBuilder
@@ -70,6 +76,15 @@ struct CarGameFlow: View {
         )
     }
 
+    private func leaveGame() {
+        viewModel.clearRecordings()
+        if let onClose {
+            onClose()
+        } else {
+            path = []
+        }
+    }
+
     @ViewBuilder
     private func destination(for route: CarRoute) -> some View {
         switch route {
@@ -85,31 +100,23 @@ struct CarGameFlow: View {
             CarGameView(
                 viewModel: viewModel,
                 onFinished: {
-                    // رحلتي: اليوم ينحسب، ونجوم الجمل تنضاف للشارات
                     DailyActivity.recordPractice()
-                    GameStars.addSentences(viewModel.points)
                     if viewModel.isSingleSentence { path = [] } else { path.append(.result) }
                 },
-                onExit: { path = [] }
+                onExit: { path.append(.result) }
             )
         case .result:
             CarResultView(
                 viewModel: viewModel,
                 onFeedback: { path.append(.feedback) },
                 onPlayAgain: { path = [.game] },
-                onClose: {
-                    viewModel.clearRecordings()
-                    path = []
-                }
+                onClose: { leaveGame() }
             )
         case .feedback:
             CarFeedbackView(
                 sentences: viewModel.sentences,
                 userRecordings: viewModel.userRecordings,
-                onDone: {
-                    viewModel.clearRecordings()
-                    path = []
-                }
+                onDone: { leaveGame() }
             )
         }
     }
@@ -242,7 +249,6 @@ struct CarGameIntroView: View {
                         .foregroundStyle(Color("Indigo200"))
                 }
                 Spacer()
-                tutorialButton
             }
 
             HStack(spacing: SalisSpacing.gutter) {
@@ -284,18 +290,8 @@ struct CarGameIntroView: View {
                 .ignoresSafeArea(edges: .bottom)
         )
     }
-
-    private var tutorialButton: some View {
-        Button(action: onShowTutorial) {
-            Text("شرح اللعبة")
-                .font(SalisFont.secondary)
-                .foregroundStyle(Color("Indigo50"))
-                .padding(.horizontal, SalisSpacing.md)
-                .frame(minHeight: SalisSize.secondaryButtonHeight)
-                .salisGlassCapsule()
-        }
-    }
 }
+
 
 private extension View {
     @ViewBuilder
@@ -959,6 +955,11 @@ struct CarFeedbackView: View {
         }
     }
 
+    private static func ordinal(_ index: Int) -> String {
+        let names = ["الأولى", "الثانية", "الثالثة"]
+        return names.indices.contains(index) ? names[index] : "\(index + 1)"
+    }
+
     @ViewBuilder
     private func sentenceBlock(index: Int, item: GameSentence) -> some View {
         let modelKey = "model_\(item.id)"
@@ -968,11 +969,14 @@ struct CarFeedbackView: View {
         }
 
         VStack(alignment: .leading, spacing: SalisSpacing.xs) {
-            Text("\(index + 1). \(item.phrases.joined(separator: " "))")
+            Text("الجملة \(Self.ordinal(index)):")
+                .font(SalisFont.caption.weight(.semibold))
+                .foregroundStyle(Color("Indigo200"))
+            Text(item.phrases.joined(separator: " "))
                 .font(SalisFont.caption.weight(.semibold))
                 .foregroundStyle(Color("Indigo50"))
 
-            audioRow(title: "النموذج الصوتي", buttonColor: Color("Coral500"),
+            audioRow(title: "تسجيل الأخصائي للاستراتيجية", buttonColor: Color("Coral500"),
                      playedColor: Color("Coral500"), restColor: Color("Indigo300"),
                      played: Int(player.progress(for: modelKey) * 20),
                      isEnabled: player.isAvailable(modelKey),

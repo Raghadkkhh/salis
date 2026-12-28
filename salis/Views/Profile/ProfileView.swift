@@ -23,7 +23,6 @@ struct ProfileView: View {
         ZStack {
             ProfileBackground()
 
-            // الشريط ثابت فوق والسكرول تحته: المحتوى يختفي تحت كلمة «حسابي» وما يطلع فوقها
             VStack(spacing: 0) {
                 ProfileTopBar { dismiss() }
                 ScrollView {
@@ -31,9 +30,7 @@ struct ProfileView: View {
                 }
                 .scrollIndicators(.hidden)
             }
-            // الصفحة ما تتحرك مع الكيبورد (بس نافذة الاسم ترتفع)
             .ignoresSafeArea(.keyboard)
-            // لما تنفتح نافذة: الصفحة وراها تتغبّش وما تنضغط
             .blur(radius: isOverlayShown ? 10 : 0)
             .allowsHitTesting(!isOverlayShown)
             .accessibilityHidden(isOverlayShown)
@@ -41,7 +38,10 @@ struct ProfileView: View {
             if viewModel.isAvatarPickerPresented {
                 AvatarPickerOverlay(
                     selected: viewModel.avatar,
-                    onSelect: { viewModel.select($0) },
+                    onSelect: {
+                        viewModel.select($0)
+                        setPicker(visible: false)
+                    },
                     onClose: { setPicker(visible: false) }
                 )
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.95)))
@@ -62,10 +62,8 @@ struct ProfileView: View {
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { viewModel.refresh() }
         .environment(\.layoutDirection, .rightToLeft)
-      
-    }
 
-    // MARK: - المحتوى
+    }
 
     private var content: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
@@ -132,8 +130,6 @@ struct ProfileView: View {
     }
 }
 
-// MARK: - خلفية الصفحة
-
 struct ProfileBackground: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -147,7 +143,6 @@ struct ProfileBackground: View {
                 endPoint: .bottom
             )
 
-            // التوهجات (⚠︎ المقاسات والشفافيات ما لها توكن — نفس قيم الهوم)
             Circle().fill(SalisColors.coral500).opacity(0.35)
                 .frame(width: 280, height: 280).blur(radius: 70)
                 .offset(x: -120, y: 120)
@@ -160,14 +155,11 @@ struct ProfileBackground: View {
                 .frame(width: 200, height: 200).blur(radius: 70)
                 .offset(x: 40, y: 700)
         }
-        // مواقع ثابتة مثل التصميم، فما نخليها تنقلب مع RTL
         .environment(\.layoutDirection, .leftToRight)
         .ignoresSafeArea()
         .accessibilityHidden(true)
     }
 }
-
-// MARK: - الشريط العلوي
 
 struct ProfileTopBar: View {
     let onBack: () -> Void
@@ -183,7 +175,6 @@ struct ProfileTopBar: View {
                 Button {
                     onBack()
                 } label: {
-                    // chevron.backward يتقلب مع RTL ويأشر لليمين
                     Image(systemName: "chevron.backward")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(SalisColors.indigo50)
@@ -200,11 +191,8 @@ struct ProfileTopBar: View {
         }
         .padding(.horizontal, SalisSpacing.screenMargin)
         .padding(.vertical, SalisSpacing.xs)
-        // بدون خلفية — تبان خلفية الصفحة نفسها (طلب مها)
     }
 }
-
-// MARK: - الأفاتار والاسم
 
 struct ProfileHeader: View {
     let avatar: Avatar
@@ -212,7 +200,6 @@ struct ProfileHeader: View {
     let onEditAvatar: () -> Void
     let onEditName: () -> Void
 
-    /// ⚠︎ مقاس الأفاتار الكبير 112 ما له توكن (صغّرناه من 128)
     private let avatarSize: CGFloat = 112
 
     var body: some View {
@@ -229,14 +216,13 @@ struct ProfileHeader: View {
             onEditAvatar()
         } label: {
             PlayerAvatar(avatar: avatar, size: avatarSize)
-                // في RTL الـ trailing = يسار، مثل التصميم
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: "pencil")
                         .font(.system(size: 17, weight: .heavy))
                         .foregroundStyle(SalisColors.navy800)
                         .frame(width: SalisSize.iconButton, height: SalisSize.iconButton)
                         .background(SalisColors.yellow500, in: Circle())
-                        .overlay(Circle().strokeBorder(SalisColors.navy700, lineWidth: 4)) // ⚠︎ حلقة 4
+                        .overlay(Circle().strokeBorder(SalisColors.navy700, lineWidth: 4))
                 }
         }
         .buttonStyle(GroupTapStyle())
@@ -248,7 +234,6 @@ struct ProfileHeader: View {
         HStack(spacing: SalisSpacing.xs) {
             Group {
                 if name.isEmpty {
-                    // ⚠︎ حالة «ما كتب اسمه» مو مرسومة في التصميم
                     Text("اسمك", comment: "يطلع مكان الاسم لو المستخدم ما كتب اسمه")
                         .foregroundStyle(SalisColors.indigo200)
                 } else {
@@ -272,12 +257,11 @@ struct ProfileHeader: View {
             .buttonStyle(GroupTapStyle())
             .accessibilityLabel(Text("عدّل الاسم", comment: "زر تعديل الاسم في صفحة الحساب"))
         }
-        // نفس عرض القلم من الجهة الثانية عشان الاسم يبقى في النص
         .padding(.leading, SalisSize.minTouchTarget)
+        .contentShape(Rectangle())
+        .onTapGesture { onEditName() }
     }
 }
-
-// MARK: - Previews
 
 #Preview("7-A · حسابي (فاضي)") {
     NavigationStack {

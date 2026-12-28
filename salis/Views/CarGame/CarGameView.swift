@@ -13,6 +13,9 @@ struct CarGameView: View {
     var onExit: () -> Void = {}
 
     @State private var showExitAlert = false
+    @State private var flyingStars: [FlyingStar] = []
+    @State private var pillScale: CGFloat = 1
+    @State private var displayedStars = 0
     #if DEBUG
     @State private var showDebug = false
     private let showsDebugTools = false
@@ -31,6 +34,7 @@ struct CarGameView: View {
 
             VStack(spacing: SalisSpacing.sm) {
                 topBar
+                    .zIndex(1)
                 sentenceCard
                 Spacer()
                 statusCard
@@ -46,6 +50,16 @@ struct CarGameView: View {
                 if showExitAlert { exitOverlay } else { pauseOverlay }
             }
         }
+        .onAppear { displayedStars = viewModel.points }
+        .onChange(of: viewModel.points) { old, new in
+            if new < old { displayedStars = 0 }
+        }
+        .onChange(of: viewModel.rewardTick) { _, _ in
+            launchStars(viewModel.rewardCount)
+        }
+        .sensoryFeedback(.success, trigger: displayedStars) { old, new in
+            new > old
+        }
         .task {
 
             if ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1" {
@@ -57,15 +71,14 @@ struct CarGameView: View {
             }
         }
         .onDisappear { viewModel.stop() }
-        // Haptics: the car vibrates only when it reaches a bump (time to breathe)
-        .sensoryFeedback(.impact(weight: .medium), trigger: viewModel.state) { _, new in
+        .sensoryFeedback(.impact(weight: .heavy, intensity: 1.0), trigger: viewModel.state) { _, new in
             new == .atBump
         }
         .onChange(of: viewModel.state) { _, newState in
             guard newState == .finished else { return }
 
             Task {
-                try? await Task.sleep(for: .seconds(1.2))
+                try? await Task.sleep(for: .seconds(0.5))
                 onFinished()
             }
         }
@@ -83,7 +96,7 @@ struct CarGameView: View {
             ProgressTrack(progress: viewModel.progress)
                 .frame(height: 16)
             HStack(spacing: SalisSpacing.xxs) {
-                Text("\(viewModel.points)/\(viewModel.sentenceCount)")
+                Text("\(displayedStars)/\(viewModel.sentenceCount)")
                     .font(SalisFont.secondary.weight(.semibold))
                     .monospacedDigit()
                 Image(systemName: "star.fill")
@@ -93,8 +106,36 @@ struct CarGameView: View {
             .frame(minHeight: SalisSize.iconButton)
             .background(Color("Indigo500").opacity(0.45), in: Capsule())
             .overlay(Capsule().stroke(Color("Indigo500"), lineWidth: SalisBorder.regular))
+            .scaleEffect(pillScale)
+            .overlay {
+                ForEach(flyingStars) { star in
+                    FlyingStarView {
+                        flyingStars.removeAll { $0.id == star.id }
+                        displayedStars += 1
+                        pulsePill()
+                    }
+                }
+            }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(viewModel.points) من \(viewModel.sentenceCount) نجوم")
+            .accessibilityLabel("\(displayedStars) من \(viewModel.sentenceCount) نجوم")
+        }
+    }
+
+    private func launchStars(_ count: Int) {
+        guard count > 0 else { return }
+        for index in 0..<count {
+            Task {
+                try? await Task.sleep(for: .milliseconds(index * 280))
+                flyingStars.append(FlyingStar())
+            }
+        }
+    }
+
+    private func pulsePill() {
+        withAnimation(.spring(duration: 0.2)) { pillScale = 1.25 }
+        Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            withAnimation(.spring(duration: 0.25)) { pillScale = 1 }
         }
     }
 
@@ -218,14 +259,11 @@ struct CarGameView: View {
         }
     }
 
-    // The exit and pause pop-ups: a solid card like the group games' dialog
-    // (GroupExitDialog), in the car game's colors. Tapping outside = keep playing.
-
     private var exitOverlay: some View {
         carDialog(
             icon: "rectangle.portrait.and.arrow.right",
             title: "تبي تطلع؟",
-            message: "تقدّمك في هذي اللعبة ما بينحفظ.",
+            message: "النجوم اللي جمعتها بتنحفظ.",
             stayTitle: "بكمل اللعبة",
             onStay: {
                 showExitAlert = false
@@ -560,4 +598,31 @@ private struct BumpBand: View {
 #Preview {
     CarGameView(viewModel: CarGameViewModel())
         .environment(\.layoutDirection, .rightToLeft)
+}
+
+private struct FlyingStar: Identifiable {
+    let id = UUID()
+}
+
+private struct FlyingStarView: View {
+    let onDone: () -> Void
+
+    @State private var arrived = false
+
+    var body: some View {
+        Image(systemName: "star.fill")
+            .font(.system(size: 40))
+            .foregroundStyle(Color("Yellow500"))
+            .shadow(color: Color("Yellow500").opacity(0.6), radius: 10)
+            .scaleEffect(arrived ? 0.5 : 1.4)
+            .opacity(arrived ? 0.8 : 1)
+            .offset(y: arrived ? 0 : 320)
+            .onAppear {
+                withAnimation(.easeIn(duration: 0.85), completionCriteria: .logicallyComplete) {
+                    arrived = true
+                } completion: {
+                    onDone()
+                }
+            }
+    }
 }

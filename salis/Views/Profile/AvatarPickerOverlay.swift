@@ -19,16 +19,16 @@ struct AvatarPickerOverlay: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// رقم العنصر اللي في النص حالياً (من القائمة المكررة)
     @State private var position: Int?
+    @State private var pending: Avatar?
+
+    private var current: Avatar { pending ?? selected }
+    private var canSave: Bool { current != selected }
 
     private let avatars = Avatar.allCases
-    /// نكرر الست كثير عشان يبان إنه يلف بدون نهاية، ونبدأ من النص
     private let repeats = 100
-    /// ⚠︎ المقاسات من التصميم (ما لها توكن)
     private let centerSize: CGFloat = 100
     private let sideScale: CGFloat = 0.8
-    /// المسافة بين مراكز الأفاتارات في التصميم = 112
     private var spacing: CGFloat { 112 - centerSize }
 
     private var itemCount: Int { avatars.count * repeats }
@@ -39,8 +39,7 @@ struct AvatarPickerOverlay: View {
 
     var body: some View {
         ZStack {
-            // الخلفية المعتمة — الضغط عليها يسكّر
-            SalisColors.glowBottom.opacity(0.45) // ⚠︎
+            SalisColors.glowBottom.opacity(0.45)
                 .ignoresSafeArea()
                 .onTapGesture { onClose() }
                 .accessibilityHidden(true)
@@ -50,8 +49,6 @@ struct AvatarPickerOverlay: View {
         }
     }
 
-    // MARK: - البطاقة
-
     private var card: some View {
         VStack(spacing: 0) {
             header
@@ -59,7 +56,10 @@ struct AvatarPickerOverlay: View {
                 .padding(.top, SalisSpacing.md)
             dots
                 .padding(.top, SalisSpacing.md)
-                .padding(.bottom, SalisSpacing.xl)
+            saveButton
+                .padding(.top, SalisSpacing.lg)
+                .padding(.horizontal, SalisSpacing.lg)
+                .padding(.bottom, SalisSpacing.lg)
         }
         .overlayCardBackground()
         .accessibilityElement(children: .contain)
@@ -82,8 +82,6 @@ struct AvatarPickerOverlay: View {
         .padding(.top, SalisSpacing.md)
     }
 
-    // MARK: - الكاروسيل (سكرول حق iOS)
-
     private var carousel: some View {
         GeometryReader { geo in
             ScrollView(.horizontal) {
@@ -95,27 +93,23 @@ struct AvatarPickerOverlay: View {
                 }
                 .scrollTargetLayout()
             }
-            // هامش يخلي الأفاتار يوقف بالضبط في النص
             .contentMargins(.horizontal, (geo.size.width - centerSize) / 2, for: .scrollContent)
             .scrollTargetBehavior(.viewAligned)
             .scrollPosition(id: $position, anchor: .center)
             .scrollIndicators(.hidden)
         }
         .frame(height: centerSize + SalisSpacing.xs)
-        // نبدأ من نص القائمة المكررة عند الأفاتار المحفوظ
         .onAppear {
             position = (repeats / 2) * avatars.count + selectedIndex
         }
-        // الإصبع وقّف على أفاتار → ينحفظ
         .onChange(of: position) { _, newValue in
             guard let newValue else { return }
             let newAvatar = avatar(at: newValue)
-            if newAvatar != selected { onSelect(newAvatar) }
+            pending = newAvatar
         }
-        // ♿ VoiceOver: عنصر واحد يتغير بالسحب لفوق/تحت بدل ٦٠٠ عنصر مكرر
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("الشخصية", comment: "VoiceOver لكاروسيل اختيار الأفاتار"))
-        .accessibilityValue(Text(selected.accessibilityName))
+        .accessibilityValue(Text(current.accessibilityName))
         .accessibilityHint(Text("اسحب لفوق أو لتحت لتغيير الشخصية", comment: "تلميح VoiceOver لتغيير الأفاتار"))
         .accessibilityAdjustableAction { direction in
             guard let current = position else { return }
@@ -137,12 +131,11 @@ struct AvatarPickerOverlay: View {
                 .overlay(
                     Circle().strokeBorder(
                         isCenter ? SalisColors.yellow500 : SalisColors.indigo500,
-                        lineWidth: isCenter ? 3 : SalisBorder.selected // ⚠︎ حلقة المختار 3 من التصميم
+                        lineWidth: isCenter ? 3 : SalisBorder.selected
                     )
                 )
         }
         .buttonStyle(GroupTapStyle())
-        // يكبر ويوضح وهو يقرب من النص — مع الإصبع
         .scrollTransition(.interactive, axis: .horizontal) { content, phase in
             content
                 .scaleEffect(phase.isIdentity ? 1 : sideScale)
@@ -150,25 +143,36 @@ struct AvatarPickerOverlay: View {
         }
     }
 
-    // MARK: - النقاط (أول نقطة يمين)
+    private var saveButton: some View {
+        Button {
+            onSelect(current)
+        } label: {
+            Text("حفظ", comment: "زر حفظ الأفاتار الجديد")
+                .font(SalisFont.button)
+                .foregroundStyle(SalisColors.navy800.opacity(canSave ? 1 : 0.6))
+                .frame(maxWidth: .infinity)
+                .frame(height: SalisSize.secondaryButtonHeight)
+                .background(SalisColors.yellow500.opacity(canSave ? 1 : 0.3),
+                            in: RoundedRectangle(cornerRadius: SalisRadius.button, style: .continuous))
+        }
+        .buttonStyle(GroupTapStyle())
+        .disabled(!canSave)
+    }
 
     private var dots: some View {
         HStack(spacing: SalisSpacing.xs) {
             ForEach(avatars) { avatar in
-                let isOn = avatar == selected
+                let isOn = avatar == current
                 Capsule()
-                    .fill(isOn ? SalisColors.yellow500 : SalisColors.indigo50.opacity(0.3)) // ⚠︎
+                    .fill(isOn ? SalisColors.yellow500 : SalisColors.indigo50.opacity(0.3))
                     .frame(width: isOn ? SalisSpacing.lg : SalisSpacing.xs, height: SalisSpacing.xs)
             }
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: selected)
-        .sensoryFeedback(.selection, trigger: selected)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: current)
+        .sensoryFeedback(.selection, trigger: current)
         .accessibilityHidden(true)
     }
 }
-
-// MARK: - نافذة «عدّل اسمك» (7-C)
-// المنطق (الحد الأقصى، الحفظ) في ProfileViewModel
 
 struct RenameOverlay: View {
     @Binding var name: String
@@ -180,8 +184,7 @@ struct RenameOverlay: View {
 
     var body: some View {
         ZStack {
-            // الخلفية المعتمة — الضغط عليها يسكّر بدون حفظ
-            SalisColors.glowBottom.opacity(0.45) // ⚠︎
+            SalisColors.glowBottom.opacity(0.45)
                 .ignoresSafeArea()
                 .onTapGesture { onClose() }
                 .accessibilityHidden(true)
@@ -195,8 +198,6 @@ struct RenameOverlay: View {
         }
         .onAppear { isFocused = true }
     }
-
-    // MARK: - البطاقة
 
     private var card: some View {
         VStack(spacing: 0) {
@@ -234,8 +235,6 @@ struct RenameOverlay: View {
         }
     }
 
-    // MARK: - خانة الاسم
-
     private var nameField: some View {
         HStack(spacing: SalisSpacing.xs) {
             TextField(text: $name, prompt: Text("اكتب اسمك", comment: "النص الباهت في خانة الاسم")
@@ -244,11 +243,9 @@ struct RenameOverlay: View {
             }
             .font(SalisFont.button)
             .foregroundStyle(SalisColors.indigo50)
-            // النص الباهت والكتابة يمين دايماً: نثبّت الخانة على اتجاه واحد ونحاذي يمين فعلياً
-            // (قبل: النص الباهت يطلع يسار والكتابة يمين)
             .multilineTextAlignment(.trailing)
             .environment(\.layoutDirection, .leftToRight)
-            .tint(SalisColors.yellow500) // لون المؤشر
+            .tint(SalisColors.yellow500)
             .focused($isFocused)
             .autocorrectionDisabled()
             .submitLabel(.done)
@@ -272,15 +269,13 @@ struct RenameOverlay: View {
         .padding(.leading, SalisSpacing.md)
         .padding(.trailing, SalisSpacing.xxs)
         .frame(height: SalisSize.primaryButtonHeight)
-        .background(SalisColors.glowBottom.opacity(0.55), // ⚠︎
+        .background(SalisColors.glowBottom.opacity(0.55),
                     in: RoundedRectangle(cornerRadius: SalisRadius.button, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: SalisRadius.button, style: .continuous)
                 .strokeBorder(canSave ? SalisColors.yellow500 : SalisColors.coral400, lineWidth: SalisBorder.selected)
         )
     }
-
-    // MARK: - زر الحفظ
 
     private var saveButton: some View {
         Button {
@@ -291,15 +286,13 @@ struct RenameOverlay: View {
                 .foregroundStyle(SalisColors.navy800.opacity(canSave ? 1 : 0.6))
                 .frame(maxWidth: .infinity)
                 .frame(height: SalisSize.secondaryButtonHeight)
-                .background(SalisColors.yellow500.opacity(canSave ? 1 : 0.3), // ⚠︎ شفافية الحالة المعطلة
+                .background(SalisColors.yellow500.opacity(canSave ? 1 : 0.3),
                             in: RoundedRectangle(cornerRadius: SalisRadius.button, style: .continuous))
         }
         .buttonStyle(GroupTapStyle())
         .disabled(!canSave)
     }
 }
-
-// MARK: - القطع المشتركة بين النافذتين
 
 private struct OverlayCloseButton: View {
     let label: Text
@@ -323,7 +316,6 @@ private struct OverlayCloseButton: View {
 }
 
 private extension View {
-    /// زجاج + تدرج بنفسجي + حد خفيف (⚠︎ الشفافيات ما لها توكن)
     func overlayCardBackground() -> some View {
         let shape = RoundedRectangle(cornerRadius: SalisRadius.sheet, style: .continuous)
         return self
@@ -351,5 +343,5 @@ private extension View {
         AvatarPickerOverlay(selected: avatar, onSelect: { avatar = $0 }, onClose: {})
     }
     .environment(\.layoutDirection, .rightToLeft)
-    
+
 }
