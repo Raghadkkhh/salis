@@ -11,7 +11,10 @@
 import CloudKit
 
 enum CloudContent {
-    static let containerID = "iCloud.com.salis.app"
+    /// The app's default container: the first iCloud container in the entitlements.
+    /// The shared project uses iCloud.com.salis.app; a teammate building with their own team
+    /// uses theirs, so the app never asks for a container it isn't signed for.
+    private static var container: CKContainer { CKContainer.default() }
 
     /// Taboo words to play with. Starts with the app's list, replaced by CloudKit's when it arrives.
     private(set) static var tabooWords: [TabooWord] = TabooWordList.all
@@ -24,7 +27,7 @@ enum CloudContent {
     static func load() async {
         guard !loaded else { return }
         loaded = true
-        let db = CKContainer(identifier: containerID).publicCloudDatabase
+        let db = container.publicCloudDatabase
 
         let cardIDs = (1...200).map { CKRecord.ID(recordName: String(format: "card-%03d", $0)) }
         if let results = try? await db.records(for: cardIDs) {
