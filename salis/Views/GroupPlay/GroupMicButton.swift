@@ -46,6 +46,8 @@ struct GroupMicButton: View {
             let isPreview = ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
             if !isPreview { isOn = AVAudioApplication.shared.recordPermission == .granted }
         }
+        // Real voice (Game Center room): others hear me only when the mic is on
+        .onChange(of: isOn) { _, on in GameCenterSession.shared.setMicOn(on) }
         .alert("المايك مقفل", isPresented: $showMicAlert) {
             Button("مو الحين", role: .cancel) {}
             Button("افتح الإعدادات") {

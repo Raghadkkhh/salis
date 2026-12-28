@@ -19,11 +19,19 @@ struct TabooGameView: View {
     /// Called when the game ends (everyone had a turn) or I leave. Opens 10-E.
     var onFinish: (TabooSessionResult) -> Void
 
+    /// Real players on other phones (Game Center). Off: sample players and pretend guesses.
+    var online = false
+    @State private var session = GameCenterSession.shared
+
     init(players: [LobbyPlayer] = TabooGameView.samplePlayers(me: 0),
          totalSeconds: Int = 180,
+         online: Bool = false,
+         firstExplainer: UUID? = nil,
          onFinish: @escaping (TabooSessionResult) -> Void = { _ in }) {
         self._players = State(initialValue: players)
-        let first = players.indices.randomElement() ?? 0
+        self.online = online
+        let first = firstExplainer.flatMap { id in players.firstIndex { $0.id == id } }
+            ?? players.indices.randomElement() ?? 0
         self._turnIndex = State(initialValue: first)
         // The game opens with "دورك!" / "الدور على …" for whoever was picked first
         self._handoff = State(initialValue: players.isEmpty ? nil : players[first])
@@ -70,11 +78,17 @@ struct TabooGameView: View {
                     words: deck,
                     totalSeconds: totalSeconds,
                     onExit: finish,
-                    onGuessed: { player, _ in
+                    onGuessed: { player, word in
                         points[player.id, default: 0] += 1
                         turnWords += 1
+                        if online {
+                            session.send(.guess(player: player.id, word: word.word, forbidden: word.forbidden))
+                        }
                     },
-                    onTimeUp: endTurn,
+                    onTimeUp: {
+                        if online { session.send(.turnEnd) }
+                        endTurn()
+                    },
                     mutedIDs: mutedIDs
                 )
                 .id(turnNumber)
@@ -116,10 +130,40 @@ struct TabooGameView: View {
                     .zIndex(1)
             }
         }
-        .task(id: turnNumber) { await pretendGuesses() }
+        .task(id: turnNumber) { if !online { await pretendGuesses() } }
         .task { await showFirstTurn() }
         .onAppear {
-            if let someone = players.filter({ !$0.isMe }).randomElement() { mutedIDs = [someone.id] }
+            if online {
+                session.onGameMessage = { message in receive(message) }
+            } else if let someone = players.filter({ !$0.isMe }).randomElement() {
+                mutedIDs = [someone.id]
+            }
+        }
+        .onDisappear { if online { session.onGameMessage = nil } }
+    }
+
+    // MARK: Online (Game Center)
+
+    /// A move from another phone.
+    private func receive(_ message: GroupMessage) {
+        switch message {
+        case .guess(let playerID, let word, let forbidden):
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) {
+                points[playerID, default: 0] += 1
+            }
+            turnWords += 1
+            latestGuess = TabooGuess(playerID: playerID, word: TabooWord(word: word, forbidden: forbidden))
+        case .turnEnd:
+            endTurn()
+        case .nextTurn(let explainer):
+            if let index = players.firstIndex(where: { $0.id == explainer }) { beginTurn(index) }
+        case .requestNextTurn:
+            // Only once per break: after the next turn starts, the break is gone
+            if session.isHost, breakAfter != nil { startNextTurn() }
+        case .playAgain(let first):
+            restart(first: first)
+        default:
+            break
         }
     }
 
@@ -184,7 +228,15 @@ struct TabooGameView: View {
     }
 
     /// "نلعب مرة ثانية": same room, only the players who stayed, a random first explainer.
+    /// Online: everyone still in the room plays again, and the host picks who starts.
     private func playAgain(with stayers: [LobbyPlayer]) {
+        if online {
+            guard session.isHost else { return }   // the host decides for the room
+            let first = players.randomElement()?.id ?? players[meIndex].id
+            session.send(.playAgain(first: first))
+            restart(first: first)
+            return
+        }
         let me = players[meIndex]
         myEarlierWords += points[me.id] ?? 0
         withAnimation(.easeOut(duration: 0.25)) {
@@ -198,10 +250,36 @@ struct TabooGameView: View {
         startNextTurn()
     }
 
+    /// Online "نلعب مرة ثانية": everyone starts a new game with the same first explainer.
+    private func restart(first: UUID) {
+        let me = players[meIndex]
+        myEarlierWords += points[me.id] ?? 0
+        withAnimation(.easeOut(duration: 0.25)) {
+            showGameOver = false
+            points = [:]
+            latestGuess = nil
+            played = []
+            breakAfter = nil
+        }
+        if let index = players.firstIndex(where: { $0.id == first }) { beginTurn(index) }
+    }
+
     /// After the talk break: a random player who hasn't explained yet goes next.
+    /// Online, the host picks and tells every phone; the others ask the host.
     private func startNextTurn() {
+        if online, !session.isHost {
+            session.send(.requestNextTurn)
+            return
+        }
         let left = players.indices.filter { !played.contains($0) }
         guard let index = left.randomElement() else { finish(); return }
+        if online { session.send(.nextTurn(explainer: players[index].id)) }
+        beginTurn(index)
+    }
+
+    /// Shows "دورك!" / "الدور على …", then starts that player's turn.
+    private func beginTurn(_ index: Int) {
+        guard handoff == nil || handoff?.id != players[index].id else { return }   // already starting
         withAnimation(.easeOut(duration: 0.25)) {
             breakAfter = nil
             handoff = players[index]

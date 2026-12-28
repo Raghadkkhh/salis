@@ -9,6 +9,7 @@ struct salisApp: App {
                 .environment(\.layoutDirection, AppLanguage.layoutDirection)
                 .environment(\.locale, AppLanguage.locale)
                 .task { await CloudContent.load() }
+                .task { GameCenterSession.shared.authenticate() }   // sign in for the group games
         }
     }
 }

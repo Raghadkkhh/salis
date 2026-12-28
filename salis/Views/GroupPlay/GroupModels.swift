@@ -9,7 +9,8 @@
 import SwiftUI
 
 struct LobbyPlayer: Identifiable {
-    let id = UUID()
+    /// With Game Center this comes from the player's Game Center id, so it is the same on every phone.
+    var id = UUID()
     let name: String
     let isMe: Bool
     let isReady: Bool

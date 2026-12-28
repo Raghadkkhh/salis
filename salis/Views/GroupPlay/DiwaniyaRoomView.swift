@@ -21,10 +21,16 @@ struct DiwaniyaRoomView: View {
     /// changes the topic, so we can see what this phone shows when someone else does it.
     var demoTopicBy: String?
 
+    /// Real people on other phones (Game Center). Off: sample players who talk at random.
+    var online = false
+    @State private var session = GameCenterSession.shared
+
     init(players: [LobbyPlayer] = DiwaniyaRoomView.samplePlayers(),
+         online: Bool = false,
          demoTopicBy: String? = nil,
          onExit: @escaping (TabooSessionResult) -> Void = { _ in }) {
         self.players = players
+        self.online = online
         self.demoTopicBy = demoTopicBy
         self.onExit = onExit
     }
@@ -103,8 +109,11 @@ struct DiwaniyaRoomView: View {
                 speakingIDs.remove(me.id)
             }
         }
-        .task { await pretendTalking() }
-        .task { await otherPlayerUsesTopics() }
+        .task { if online { await watchTalking() } else { await pretendTalking() } }
+        .task { if !online { await otherPlayerUsesTopics() } }
+        .onAppear { if online { session.onGameMessage = { receive($0) } } }
+        .onDisappear { if online { session.onGameMessage = nil } }
+        .onChange(of: session.mutedIDs) { _, muted in if online { mutedIDs = muted } }
     }
 
     // MARK: Header: exit + title
@@ -201,6 +210,10 @@ struct DiwaniyaRoomView: View {
             topicOwner = me
             topicChooser = me
             show("شغّلت دور سالفة للكل")
+            if online, let me {
+                session.send(.topicsOn(by: me.id))
+                session.send(.topic(category: category.rawValue, index: topicIndex, by: me.id))
+            }
         } else {
             topicsOn = true
             show("رجّعت دور سالفة عندك")
@@ -241,6 +254,9 @@ struct DiwaniyaRoomView: View {
                                   chosenBy: chosenByText) { text in
                     topicChooser = me   // I picked it
                     show(text)
+                    if online, let me {
+                        session.send(.topic(category: category.rawValue, index: topicIndex, by: me.id))
+                    }
                 }
                     .transition(.opacity)
             } else {
@@ -278,10 +294,47 @@ struct DiwaniyaRoomView: View {
         }
     }
 
+    // MARK: Real room (Game Center)
+
+    /// What the others did: turned on "دور سالفة" or picked a topic.
+    private func receive(_ message: GroupMessage) {
+        switch message {
+        case .topicsOn(let by):
+            guard let owner = players.first(where: { $0.id == by }) else { return }
+            withAnimation { topicsOn = true; topicOwner = owner; topicChooser = owner }
+            show("\(owner.name) \(owner.say("شغّلت دور سالفة", "شغّل دور سالفة"))")
+        case .topic(let raw, let index, let by):
+            guard let chooser = players.first(where: { $0.id == by }),
+                  let newCategory = DiwaniyaCategory(rawValue: raw) else { return }
+            withAnimation(.easeOut(duration: 0.25)) {
+                category = newCategory
+                topicIndex = index
+                topicChooser = chooser
+                if topicOwner == nil { topicOwner = chooser; topicsOn = true }
+            }
+            show("\(chooser.name) \(chooser.say("اختارت سالفة جديدة", "اختار سالفة جديدة"))")
+        default:
+            break
+        }
+    }
+
+    /// The yellow ring follows real voices: whoever is loud enough now.
+    private func watchTalking() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(250))
+            let now = session.speakingIDs().subtracting(mutedIDs)
+            if let me, now.contains(me.id), !speakingIDs.contains(me.id) { timesISpoke += 1 }
+            if now != speakingIDs {
+                withAnimation(.easeOut(duration: 0.2)) { speakingIDs = now }
+            }
+        }
+    }
+
     // MARK: Pretend room (until Game Center)
 
     private func setUp() {
         startDate = Date()
+        if online { mutedIDs = session.mutedIDs; return }
         let others = players.filter { !$0.isMe }
         if let first = others.first { speakingIDs = [first.id] }
         // Each person chooses to mute or not
