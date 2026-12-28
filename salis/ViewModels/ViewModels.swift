@@ -20,12 +20,10 @@ final class AppViewModel {
 
     private(set) var phase: Phase = .onboarding
     private(set) var profile: UserProfile? = nil
-    /// Created when onboarding starts, so each run starts fresh.
     private(set) var onboarding: OnboardingViewModel? = nil
 
     private let storage: OnboardingStorage
 
-    /// First launch opens on onboarding (الدعاء), returning users open on home.
     init(storage: OnboardingStorage = OnboardingStorage()) {
         self.storage = storage
         let saved = storage.load()
@@ -58,8 +56,6 @@ final class AppViewModel {
     }
 }
 
-// MARK: - Onboarding
-
 @Observable
 @MainActor
 final class OnboardingViewModel {
@@ -68,29 +64,34 @@ final class OnboardingViewModel {
         case prayer
         case beforeWeStart
         case goals
+        case profile
     }
 
     private(set) var step: Step = .prayer
 
-    // MARK: Content
-
     let phrases = VersePhrase.all
     let goals = Goal.allCases
 
-    // MARK: Screen state
-
-    /// 0-B: the verse fades in.
     private(set) var isVerseVisible = false
 
-    /// 0-C: how many yellow phrases and grey meanings are showing.
     private(set) var visiblePhrases = 0
     private(set) var visibleMeanings = 0
 
-    /// 0-D: picked goals.
     private(set) var selectedGoals: Set<Goal> = []
     var canFinish: Bool { !selectedGoals.isEmpty }
 
-    // MARK: Private
+    static let maxNameLength = 20
+    var draftName = "" {
+        didSet {
+            if draftName.count > Self.maxNameLength {
+                draftName = String(draftName.prefix(Self.maxNameLength))
+            }
+        }
+    }
+    var avatar: Avatar = .fallback
+    var canFinishProfile: Bool {
+        !draftName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     private let onFinish: ([Goal]) -> Void
     private var timer: Task<Void, Never>?
@@ -99,9 +100,6 @@ final class OnboardingViewModel {
         self.onFinish = onFinish
     }
 
-    // MARK: 0-B الدعاء
-
-    /// Fades the verse in, then continues by itself after 6 seconds.
     func prayerAppeared() {
         timer?.cancel()
         timer = Task { [weak self] in
@@ -112,16 +110,11 @@ final class OnboardingViewModel {
         }
     }
 
-    /// The design has no button: tapping anywhere continues.
     func prayerTapped() {
         guard step == .prayer else { return }
         go(to: .beforeWeStart)
     }
 
-    // MARK: 0-C قبل ما نبدأ
-
-    /// Yellow phrase, then grey meaning 0.6 s later, then the next card 1 s later.
-    /// With VoiceOver on, all cards show at once.
     func cardsAppeared(showAllAtOnce: Bool) {
         if showAllAtOnce {
             showAllCards()
@@ -143,7 +136,6 @@ final class OnboardingViewModel {
         }
     }
 
-    /// Tapping the cards shows all of them straight away.
     func showAllCards() {
         timer?.cancel()
         visiblePhrases = phrases.count
@@ -153,8 +145,6 @@ final class OnboardingViewModel {
     func beforeWeStartContinueTapped() {
         go(to: .goals)
     }
-
-    // MARK: 0-D حدد أهدافك
 
     func isSelected(_ goal: Goal) -> Bool {
         selectedGoals.contains(goal)
@@ -170,12 +160,17 @@ final class OnboardingViewModel {
 
     func finishTapped() {
         guard canFinish else { return }
+        go(to: .profile)
+    }
+
+    func profileFinishTapped() {
+        guard canFinish, canFinishProfile else { return }
+        let name = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
+        UserDefaults.standard.set(name, forKey: PlayerStorageKey.name)
+        UserDefaults.standard.set(avatar.rawValue, forKey: PlayerStorageKey.avatar)
         onFinish(goals.filter { selectedGoals.contains($0) })
     }
 
-    // MARK: Helpers
-
-    /// Every screen change is a soft fade.
     private func go(to next: Step) {
         timer?.cancel()
         withAnimation(.easeInOut(duration: 0.6)) {
@@ -183,7 +178,6 @@ final class OnboardingViewModel {
         }
     }
 
-    /// Waits, and returns false if the wait was cancelled (the screen changed).
     private static func pause(milliseconds: Int) async -> Bool {
         do {
             try await Task.sleep(for: .milliseconds(milliseconds))

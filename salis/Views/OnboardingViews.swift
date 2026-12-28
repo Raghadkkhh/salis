@@ -5,10 +5,7 @@
 //  The four onboarding screens:
 //  0-A أهلا → 0-B الدعاء → 0-C قبل ما نبدأ → 0-D حدد أهدافك
 //
-
 import SwiftUI
-
-// MARK: - ==================== 0-B الدعاء ====================
 
 struct PrayerView: View {
     let viewModel: OnboardingViewModel
@@ -29,7 +26,6 @@ struct PrayerView: View {
                                 Text(phrase.text)
                                     .font(AppFont.text(.title, .bold))
                                     .foregroundStyle(colorScheme == .dark ? Color.yellow500 : Color(red: 143/255, green: 91/255, blue: 0))
-                                // Invisible right-to-left marks keep ﴿ ﴾ the right way round.
                                 Text(verbatim: "\u{200F}﴿\(phrase.ayah)﴾\u{200F}")
                                     .font(AppFont.text(.subheadline))
                                     .foregroundStyle(colorScheme == .dark ? Color.yellow600 : Color(red: 143/255, green: 91/255, blue: 0).opacity(0.7))
@@ -69,10 +65,15 @@ struct PrayerView: View {
         .onAppear {
             viewModel.prayerAppeared()
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            BottomButton(title: L10n.Common.continueAction) {
+                viewModel.prayerTapped()
+            }
+            .opacity(viewModel.isVerseVisible ? 1 : 0)
+            .animation(.easeOut(duration: reduceMotion ? 0.3 : 1.4), value: viewModel.isVerseVisible)
+        }
     }
 }
-
-// MARK: - ==================== 0-C قبل ما نبدأ ====================
 
 struct BeforeWeStartView: View {
     let viewModel: OnboardingViewModel
@@ -83,7 +84,6 @@ struct BeforeWeStartView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                // Header
                 VStack(alignment: .leading, spacing: 10) {
                     Text(L10n.BeforeWeStart.title)
                         .font(AppFont.text(.subheadline, .bold))
@@ -96,7 +96,6 @@ struct BeforeWeStartView: View {
                 .padding(.top, 21)
                 .padding(.horizontal, 30)
 
-                // Cards with the timeline
                 VStack(spacing: 18) {
                     ForEach(Array(viewModel.phrases.enumerated()), id: \.element.id) { index, phrase in
                         VerseRow(
@@ -124,7 +123,6 @@ struct BeforeWeStartView: View {
                     viewModel.showAllCards()
                 }
 
-                // Note
                 Text(L10n.BeforeWeStart.note)
                     .font(AppFont.text(.footnote))
                     .foregroundStyle(Color.textSecondary)
@@ -165,7 +163,6 @@ private struct VerseRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
-            // 24 pt yellow rounded square with a dark ring
             markerShape
                 .fill(showPhrase ? Color.yellow500 : Color.navy700)
                 .overlay(markerShape.stroke(colorScheme == .dark ? Color.navy800 : Color.glowTop, lineWidth: 3))
@@ -205,8 +202,6 @@ private struct VerseRow: View {
         .accessibilityHidden(!showPhrase)
     }
 }
-
-// MARK: - ==================== 0-D حدد أهدافك ====================
 
 struct GoalsView: View {
     let viewModel: OnboardingViewModel
@@ -274,7 +269,6 @@ private struct GoalRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                // Number badge
                 Text(verbatim: goal.position.arabicDigits)
                     .font(AppFont.text(.footnote, .bold))
                     .foregroundStyle(colorScheme == .dark ? Color.navy800 : Color.indigo50)
@@ -289,7 +283,6 @@ private struct GoalRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                // Filled with a tick when selected, so it isn't shown by colour alone.
                 GoalCheckbox(isOn: isSelected)
             }
             .padding(.horizontal, 16)
@@ -321,8 +314,6 @@ extension Goal {
         }
     }
 }
-
-// MARK: - Previews
 
 #Preview("0-B") {
     PrayerView(viewModel: OnboardingViewModel(onFinish: { _ in })).salisPreview()
