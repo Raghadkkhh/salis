@@ -22,6 +22,10 @@ struct ProfileProgress: Equatable {
     var streakDays = 0
     /// عدد الجلسات الجماعية اللي جاوب بعدها على أسئلة التقييم
     var groupSessionsCount = 0
+    /// متوسط «الاستفادة» من ١ إلى ٥ (nil قبل أول جلسة)
+    var groupAverageBenefit: Double? = nil
+    /// متوسط «الثقة» من ١ إلى ٥ (nil قبل أول جلسة)
+    var groupAverageConfidence: Double? = nil
 
     static let maxStars = 30
 
@@ -238,7 +242,9 @@ struct ActivityProfileProgress: ProfileProgressProviding {
             // السلسلة أسبوعية: كم يوم لعب هالأسبوع (السبت ← الجمعة)، وتبدأ من جديد كل أسبوع.
             // اليوم اللي يفوته ما يصفّرها.
             streakDays: played.count,
-            groupSessionsCount: GroupSessionStore.count()
+            groupSessionsCount: GroupSessionStore.count(in: defaults),
+            groupAverageBenefit: GroupSessionStore.averageBenefit(in: defaults),
+            groupAverageConfidence: GroupSessionStore.averageConfidence(in: defaults)
         )
     }
 }
