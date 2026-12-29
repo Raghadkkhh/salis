@@ -70,6 +70,8 @@ final class CarGameViewModel {
     @ObservationIgnored private var consumed = 0
     @ObservationIgnored private var lastTokens: [String] = []
     @ObservationIgnored private var voicedAccum = 0.0
+    private(set) var countdownLeft = 0.0
+    var countdownNumber: Int? { countdownLeft > 0 ? Int(countdownLeft.rounded(.up)) : nil }
     @ObservationIgnored private var tokensEverArrived = false
     @ObservationIgnored var onStarEarned: (() -> Void)?
 
@@ -119,6 +121,7 @@ final class CarGameViewModel {
                 message = "التعرف على الكلام غير متاح، نستخدم الوضع الزمني بدل ما نتحقق من الكلمة."
             }
             state = .calibrating
+            countdownLeft = 3
             hint = "اسكت شوي… نقيس هدوء المكان"
             listenTask = Task { [weak self] in
                 for await frame in stream { self?.handle(frame) }
@@ -191,6 +194,7 @@ final class CarGameViewModel {
         heard = ""; consumed = 0; lastTokens = []
         speechStatus = ""; voicedAccum = 0; tokensEverArrived = false
         recognitionOn = false
+        countdownLeft = 0
     }
 
     private func handle(_ frame: FrameFeatures) {
@@ -305,7 +309,8 @@ final class CarGameViewModel {
 
         switch state {
         case .calibrating:
-            if !detector.isCalibrating {
+            if countdownLeft > 0 { countdownLeft = max(0, countdownLeft - dt) }
+            if !detector.isCalibrating && countdownLeft <= 0 {
                 state = .driving
                 hint = nil
                 beginRecording(index: sentenceIndex)
@@ -313,14 +318,6 @@ final class CarGameViewModel {
 
         case .driving:
             if recognitionOn {
-                if moving { voicedAccum += dt }
-                if voicedAccum >= 4 && !tokensEverArrived {
-                    recognitionOn = false
-                    speech.stop()
-                    message = "التعرف على الكلام ما استجاب، نستخدم الوضع الزمني. (\(speechStatus))"
-                    hint = nil
-                    return
-                }
                 if hint == nil, !awaitingOnset, let wi = currentWordIndex {
                     hint = "قل: «\(words[wi])»"
                 }

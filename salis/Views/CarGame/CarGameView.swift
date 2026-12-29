@@ -43,6 +43,23 @@ struct CarGameView: View {
             .padding(.horizontal, SalisSpacing.screenMargin)
             .padding(.bottom, SalisSpacing.md)
 
+            if let number = viewModel.countdownNumber {
+                VStack(spacing: SalisSpacing.sm) {
+                    Text("استعد")
+                        .font(.system(.title3, weight: .semibold))
+                        .foregroundStyle(Color("Indigo50"))
+                    Text("\(number)")
+                        .font(.system(size: 64, weight: .bold, design: .rounded))
+                        .foregroundStyle(Color.white)
+                        .contentTransition(.numericText(countsDown: true))
+                        .frame(width: 130, height: 130)
+                        .background(Circle().fill(Color("Indigo500")))
+                        .overlay(Circle().stroke(Color("Yellow500"), lineWidth: 4))
+                }
+                .animation(.easeInOut(duration: 0.3), value: number)
+                .allowsHitTesting(false)
+            }
+
             #if DEBUG
             if showsDebugTools { debugOverlay }
             #endif
@@ -224,7 +241,7 @@ struct CarGameView: View {
                     .foregroundStyle(Color("Indigo50"))
                 Text(viewModel.message ?? viewModel.hint ?? " ")
                     .font(SalisFont.caption)
-                    .foregroundStyle(viewModel.message == nil ? Color("Indigo100") : Color("Coral400"))
+                    .foregroundStyle(viewModel.message == nil ? Color("Indigo50") : Color("Coral400"))
                     .fixedSize(horizontal: false, vertical: true)
                 if viewModel.isRunning {
                     Text("الميكروفون نشط")
