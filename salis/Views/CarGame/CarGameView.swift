@@ -279,7 +279,7 @@ struct CarGameView: View {
         carDialog(
             icon: "rectangle.portrait.and.arrow.right",
             title: "تبي تطلع؟",
-            message: "النجوم اللي جمعتها بتنحفظ.",
+            message: "بتشوف نتيجتك لين هنا.",
             stayTitle: "بكمل اللعبة",
             onStay: {
                 showExitAlert = false
