@@ -61,45 +61,72 @@ struct MountainGameView: View {
     @State private var flight: SalisStarFlight?
     @State private var badgePulse = false
     @State private var page: Screen = .intro
-    @State private var tutorial = false
+    @State private var resultWord = ""
+    @State private var tutorialStartsGame = false
     @State private var paused = false
     @State private var confirmExit = false
     @State private var pauseCount = 0
     @State private var pausePosition = 0.0
     @State private var pauseWord = ""
     @State private var result = 0
-    @State private var strategy: String? = nil
-    @State private var comfort: String? = nil
-    @State private var player: AVPlayer? = nil
     @AppStorage("SalisExactLastStrategy") private var lastStrategy = ""
     @AppStorage("SalisExactLastComfort") private var lastComfort = ""
-    private enum Screen: Equatable { case intro, game, result, review }
+    private enum Screen: Equatable { case intro, tutorial, game, result, review }
     private var count: Int { min(5, max(0, vm.exercise.completed)) }
 
     var body: some View {
-        GeometryReader { geo in
-            let scale = min(geo.size.width / 393, geo.size.height / 852)
-            ZStack {
-                (page == .result || page == .review ? Ref.page : Ref.bg).ignoresSafeArea()
-                ZStack {
-                    switch page {
-                    case .intro: intro
-                    case .game: game
-                    case .result: resultPage
-                    case .review: review
+        ZStack {
+            switch page {
+            case .intro:
+                MountainIntroScreen(
+                    landscape: {
+                        AnyView(ExactLandscape(position: 0.14, completed: 0,
+                                               showHint: false, hint: "", compact: true)
+                            .environment(\.layoutDirection, .leftToRight))
+                    },
+                    onStart: {
+                        tutorialStartsGame = true
+                        page = .tutorial
+                    },
+                    onShowTutorial: {
+                        tutorialStartsGame = false
+                        page = .tutorial
+                    },
+                    onBack: leave
+                )
+            case .tutorial:
+                MountainTutorialScreen(showsStartButton: tutorialStartsGame,
+                                       onStart: start, onClose: { page = .intro })
+            case .game:
+                GeometryReader { geo in
+                    let scale = min(geo.size.width / 393, geo.size.height / 852)
+                    ZStack {
+                        Ref.bg.ignoresSafeArea()
+                        game
+                            .frame(width: 393, height: 852)
+                            .clipped()
+                            .scaleEffect(scale)
+                            .frame(width: geo.size.width, height: geo.size.height)
                     }
-                    if tutorial { tutorialPage }
                 }
-                .frame(width: 393, height: 852)
-                .clipped()
-                .scaleEffect(scale)
-                .frame(width: geo.size.width, height: geo.size.height)
+                .ignoresSafeArea()
+                .environment(\.layoutDirection, .leftToRight)
+            case .result:
+                MountainResultScreen(earned: result, word: resultWord,
+                                     onFeedback: { page = .review },
+                                     onPlayAgain: start, onClose: leave)
+            case .review:
+                MountainFeedbackScreen(word: resultWord, userRecording: vm.comparisonRecordingURL,
+                                       recordingPending: vm.comparisonRecordingPending) { strategy, comfort in
+                    if let strategy { lastStrategy = strategy }
+                    if let comfort { lastComfort = comfort }
+                    leave()
+                }
             }
         }
-        .ignoresSafeArea()
         .toolbar(.hidden, for: .navigationBar)
-        .environment(\.layoutDirection, .leftToRight)
-        .environment(\.locale, Locale(identifier: "ar"))
+        .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.locale, Locale(identifier: "ar_SA"))
         .onChange(of: count) { old, new in
             if page == .game && !paused && new > old {
                 collectStar(new)
@@ -116,7 +143,7 @@ struct MountainGameView: View {
         // Haptics (team rule): a star = success, the result screen = success
         .sensoryFeedback(.success, trigger: count) { old, new in page == .game && new > old }
         .sensoryFeedback(.success, trigger: page) { _, new in new == .result }
-        .onDisappear { player?.pause(); vm.stop() }
+        .onDisappear { vm.stop(); vm.clearComparisonRecording() }
     }
 
     private func round(_ symbol: String, label: String, x: CGFloat, y: CGFloat,
@@ -163,61 +190,6 @@ struct MountainGameView: View {
             .multilineTextAlignment(.trailing)
             .environment(\.layoutDirection,.leftToRight)
             .at(x,y,w,h,alignment:.trailing)
-    }
-
-    private var intro: some View {
-        ZStack {
-            Ref.bg
-            ExactLandscape(position:0.14, completed:0, showHint:false, hint:"", compact:true)
-                .at(0,0,393,264)
-            round("chevron.right",label:"رجوع",x:333,y:62) { dismiss() }
-            box(0,264,393,588,Ref.panel,24)
-            rightText("هضبة الكلمات",140,280,233,36,size:28,weight:.bold)
-            rightText("٥ تكرارات",180,320,193,20,size:15,color:Ref.secondary)
-            Button { openTutorial() } label: {
-                Text("شرح اللعبة").labelStyle(15,.semibold)
-                    .frame(width:96,height:36)
-                    .background(Ref.card,in:Capsule())
-                    .overlay(Capsule().strokeBorder(Ref.border,lineWidth:1))
-            }.buttonStyle(GroupTapStyle()).at(20,288,96,36)
-            strategyCard(x:201, title:"البدء السهل", detail:"ابدأ الصوت تدريجيًا\nوبلطف.", asset:"ExactEasyIcon")
-            strategyCard(x:20, title:"التلامس الخفيف",detail:"انطق الحروف بلمسة\nخفيفة دون ضغط.",asset:"ExactLightIcon")
-            rightText("كيف تلعب؟",20,524,353,28,weight:.semibold)
-            // Physical RTL order; each column occupies exactly one third of
-            // the same inset width as the cards and the play button.
-            HStack(spacing: 0) {
-                step("٣","وجّه العصفور","بصوتك").accessibilitySortPriority(1)
-                step("٢","انطق الكلمة","بالاستراتيجية").accessibilitySortPriority(2)
-                step("١","شاهد","شرح اللعبة").accessibilitySortPriority(3)
-            }.at(20,568,353,84)
-            cta("انطلق",y:768) { start() }
-        }
-    }
-    private func strategyCard(x:CGFloat,title:String,detail:String,asset:String) -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius:16).fill(Ref.card)
-                .overlay(RoundedRectangle(cornerRadius:16).strokeBorder(Ref.border,lineWidth:1))
-            Image(asset).resizable().scaledToFit().at(104,16,56,28)
-                .accessibilityHidden(true)
-            rightText(title,12,60,144,28,weight:.semibold)
-            rightText(detail,12,92,144,44,size:13,color:Ref.secondary)
-        }.at(x,356,172,152)
-    }
-    private func step(_ digit:String,_ title:String,_ detail:String) -> some View {
-        VStack(spacing:8) {
-            Text(digit).labelStyle(15,.semibold,.white).frame(width:32,height:32)
-                .background(Ref.selected,in:Circle())
-            Text(title).labelStyle(15,.semibold)
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .frame(height:18)
-            Text(detail).labelStyle(13,.regular,Ref.tertiary)
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .frame(height:18)
-        }
-        .multilineTextAlignment(.center)
-        .padding(.horizontal,2)
-        .frame(width:353.0 / 3.0,height:84)
-        .accessibilityElement(children:.combine)
     }
 
     private var game: some View {
@@ -342,114 +314,6 @@ struct MountainGameView: View {
                 .buttonStyle(GroupTapStyle()).at(44,vm.error == nil ? 488 : 526,305,44)
         }
     }
-    private var resultPage: some View {
-        ZStack {
-            Ref.page
-            Text("نتيجة التمرين").labelStyle(17,.semibold).at(70,64,253,40)
-            round("xmark",label:"إغلاق",x:333,y:64) { leave() }
-            SalisResultStars(earned: result)
-                .at(36,96,320,320)
-            Text("أحسنت").labelStyle(34,.bold).at(20,368,353,42)
-            Text("واصل التدريب على الاستراتيجية.").labelStyle(15,.regular,Ref.secondary)
-                .at(20,412,353,28)
-            box(20,468,353,112,Ref.inner,16,border:true)
-            Rectangle().fill(Ref.border).at(196,492,1,64)
-            VStack(spacing:4) {
-                Image(systemName:result > 0 ? "star.fill" : "star")
-                    .labelStyle(16,.semibold,result > 0 ? Ref.yellow : Ref.tertiary)
-                    .frame(width:32,height:32).background(Color("Indigo500").opacity(0.35),in:Circle())
-                Text(arabic(result)).labelStyle(22,.bold)
-                Text("نجوم مكتسبة").labelStyle(13,.regular,Ref.secondary)
-            }.at(207,480,154,88)
-            VStack(spacing:4) {
-                Image(systemName:"checkmark").labelStyle(16,.semibold,Ref.orange)
-                    .frame(width:32,height:32).background(Color("Indigo500").opacity(0.35),in:Circle())
-                Text(arabic(result)+"/٥").labelStyle(22,.bold)
-                Text("التقدم").labelStyle(13,.regular,Ref.secondary)
-            }.at(32,480,154,88)
-            cta("كيف كانت تجربتك؟",y:700) { page = .review }
-            cta(result == 5 ? "الكلمة التالية" : "العب مرة ثانية",y:764,primary:false) { start() }
-        }
-    }
-    private var review: some View {
-        ZStack {
-            Ref.page
-            Text("هضبة الكلمات").labelStyle(15,.semibold)
-                .frame(width:144,height:32).background(Ref.inner,in:Capsule())
-                .overlay(Capsule().strokeBorder(Ref.border,lineWidth:1)).at(20,70,144,32)
-            Button("تخطّي") { leave() }.labelStyle(15,.semibold).buttonStyle(GroupTapStyle()).at(309,64,64,44)
-            rightText("كيف كانت التجربة؟",20,120,353,36,size:22,weight:.bold)
-            rightText("ركّز على تطبيق الاستراتيجية، لا طلاقة الكلام.",20,162,353,24,size:13,color:Ref.secondary)
-            box(0,204,393,648,Ref.panel,28)
-            box(20,220,353,136,Ref.card)
-            rightText("هل طبّقت الاستراتيجية؟",40,232,313,28,weight:.semibold)
-            rightText("البدء السهل والتلامس الخفيف",40,262,313,24,size:13,color:Ref.tertiary)
-            choice("نعم",selected:strategy=="نعم",x:200,y:292,w:160,h:48){ strategy="نعم" }
-            choice("ليس بعد",selected:strategy=="ليس بعد",x:32,y:292,w:160,h:48){ strategy="ليس بعد" }
-            box(20,376,353,124,Ref.card)
-            rightText("كيف شعرت أثناء التمرين؟",40,388,313,28,weight:.semibold)
-            choice("مريح",selected:comfort=="مريح",x:256,y:424,w:104,h:56){ comfort="مريح" }
-            choice("مناسب",selected:comfort=="مناسب",x:144,y:424,w:108,h:56){ comfort="مناسب" }
-            choice("احتجت جهدًا",selected:comfort=="احتجت جهدًا",x:32,y:424,w:104,h:56){ comfort="احتجت جهدًا" }
-            cta("احفظ وكمّل",y:768) {
-                lastStrategy=strategy ?? "";lastComfort=comfort ?? "";leave()
-            }
-        }
-    }
-    private func choice(_ title:String,selected:Bool,x:CGFloat,y:CGFloat,w:CGFloat,h:CGFloat,
-                        action:@escaping()->Void) -> some View {
-        Button(action:action) {
-            Text(title).labelStyle(17,.semibold,selected ? .white : Ref.text)
-                .frame(width:w,height:h)
-                .background(selected ? Ref.selected : Ref.panel,in:RoundedRectangle(cornerRadius:16))
-                .overlay {
-                    RoundedRectangle(cornerRadius:16)
-                        .strokeBorder(selected ? Ref.orange : Ref.border,lineWidth:1)
-                        .allowsHitTesting(false)
-                }
-                .contentShape(Rectangle())
-        }.buttonStyle(GroupTapStyle()).at(x,y,w,h).accessibilityAddTraits(selected ? .isSelected : [])
-    }
-    private var tutorialPage: some View {
-        ZStack {
-            Ref.navy.opacity(0.65)
-            box(16,68,361,712,Ref.surface,24,border:true)
-            round("xmark",label:"إغلاق شرح اللعبة",x:32,y:88) { player?.pause(); tutorial=false }
-            Text("شرح اللعبة").labelStyle(15,.semibold)
-                .frame(width:93,height:40).background(Color("Indigo500").opacity(0.35),in:Capsule()).at(268,88,93,40)
-            if let player {
-                VideoPlayer(player:player).at(32,148,329,348)
-            } else {
-                ZStack {
-                    Ref.bg
-                    ExactLandscape(position:0.25,completed:0,showHint:false,hint:"",compact:true)
-                    VStack(spacing:8) {
-                        Image(systemName:"play.slash").labelStyle(28,.semibold,Ref.navy)
-                            .frame(width:64,height:64).background(Ref.yellow,in:Circle())
-                        Text("الفيديو غير متاح بعد").labelStyle(13,.semibold)
-                            .padding(8).background(Ref.inner,in:Capsule())
-                    }
-                }.at(32,148,329,348)
-            }
-            box(32,512,329,156,Ref.card,16,border:true)
-            rightText("التعليمات:",48,526,297,24,size:13,weight:.semibold,color:Ref.orange)
-            rightText("هضبة الكلمات · البدء السهل للصوت",48,552,297,24,size:17,weight:.semibold)
-            rightText("نفس مريح، ثم قل الكلمة بهدوء.\nعند نزول العصفور خذ راحتك واستعد للجبل التالي.\nتقدر توقف في أي وقت.",48,580,297,76,size:15,color:Ref.secondary)
-            Button { if let player { player.seek(to:.zero); player.play() } } label: {
-                Image(systemName:"arrow.counterclockwise").labelStyle(20,.semibold)
-                    .frame(width:56,height:56).background(Color("Indigo500").opacity(0.35),in:Circle())
-            }.disabled(player == nil).buttonStyle(GroupTapStyle()).at(124,696,56,56)
-            Button { player?.pause(); tutorial=false } label: {
-                Image(systemName:"arrow.left").labelStyle(24,.semibold,Ref.navy)
-                    .frame(width:64,height:64).background(Ref.yellow,in:Circle())
-            }.buttonStyle(GroupTapStyle()).at(196,692,64,64).accessibilityLabel("كمّل")
-        }
-    }
-    private func openTutorial() {
-        if let url=Bundle.main.url(forResource:"SalisEasyOnsetTutorial",withExtension:"mp4") { player=AVPlayer(url:url) }
-        else { player=nil }
-        tutorial=true
-    }
     private func resetRewardDisplay() {
         flight = nil
         shownCount = 0
@@ -485,6 +349,7 @@ struct MountainGameView: View {
     private func finishSession() {
         guard page == .game else { return }
         result = paused ? pauseCount : count
+        resultWord = paused ? pauseWord : vm.exercise.word
         // رحلتي: اليوم ينحسب، ونجوم الكلمات تنضاف للشارات
         DailyActivity.recordPractice()
         GameStars.addWords(result)
@@ -496,66 +361,17 @@ struct MountainGameView: View {
     }
 
     private func start() {
-        player?.pause(); tutorial=false; paused=false; result=0; strategy=nil; comfort=nil
+        paused=false; confirmExit=false; result=0; resultWord=""
         resetRewardDisplay(); vm.stop(); page = .game; vm.start()
     }
     private func pause() {
         pauseCount=count; pausePosition=vm.exercise.position; pauseWord=vm.exercise.word
         paused=true; flight=nil; shownCount=pauseCount; badgePulse=false; vm.stop()
     }
-    private func leave() { resetRewardDisplay(); vm.stop(); page = .intro }
+    private func leave() { resetRewardDisplay(); vm.stop(); vm.clearComparisonRecording(); dismiss() }
     private func arabic(_ n:Int)->String { String(n).map{ ch in ch.wholeNumberValue.map{["٠","١","٢","٣","٤","٥","٦","٧","٨","٩"][$0]} ?? String(ch) }.joined() }
 }
 
-
-// Actual earned count, not a static illustration. The medal itself is the
-// supplied Salis artwork with only the three baked-in stars removed.
-private struct SalisResultStars: View {
-    let earned: Int
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var revealed = 0
-    private var total: Int { min(5, max(0, earned)) }
-
-    // Preserve the original large central star and two upper side stars.
-    // The two smaller lower stars complete the five-mountain sequence.
-    private let slots: [(x: CGFloat, y: CGFloat, size: CGFloat)] = [
-        (160, 160, 72), (262, 128, 39), (58, 128, 39),
-        (268, 214, 29), (52, 214, 29)
-    ]
-
-    var body: some View {
-        ZStack {
-            Image("ExactResultBackdrop").resizable().scaledToFit()
-                .frame(width:320,height:320)
-                .accessibilityHidden(true)
-            ForEach(0..<5,id:\.self) { i in
-                let slot = slots[i]
-                let collected = i < (reduceMotion ? total : revealed)
-                Image(systemName: collected ? "star.fill" : "star")
-                    .font(.system(size:slot.size,weight:collected ? .regular : .light))
-                    .foregroundStyle(collected ? Ref.yellow : Ref.tertiary.opacity(0.42))
-                    .scaleEffect(collected ? 1 : 0.92)
-                    .position(x:slot.x,y:slot.y)
-                    .accessibilityHidden(true)
-            }
-        }
-        .frame(width:320,height:320)
-        .accessibilityElement(children:.ignore)
-        .accessibilityLabel("النجوم المكتسبة")
-        .accessibilityValue("\(total) من ٥")
-        .task(id: total) {
-            // Display-only animation. No scoring or microphone calls.
-            revealed = reduceMotion ? total : 0
-            guard !reduceMotion, total > 0 else { return }
-            for n in 1...total {
-                do { try await Task.sleep(nanoseconds: 135_000_000) }
-                catch { return }
-                guard !Task.isCancelled else { return }
-                withAnimation(.spring(response:0.32,dampingFraction:0.68)) { revealed = n }
-            }
-        }
-    }
-}
 
 // The geometry is a presentation-only projection of the acoustic exercise's
 // position. Both the mountain crest and the collected star use this projection.
@@ -785,4 +601,827 @@ private struct ExactLandscape: View {
     }
 }
 #Preview { MountainGameView() }
+
+
+
+private struct MountainStrategyInfo: Identifiable {
+    var id: String { assetName }
+    let assetName: String
+    let icon: String
+    let title: LocalizedStringResource
+    let detail: LocalizedStringResource
+}
+private struct MountainHowToStep: Identifiable {
+    var id: Int { number }
+    let number: Int
+    let title: LocalizedStringResource
+    let detail: LocalizedStringResource
+}
+
+// Same design tokens and screen structure as CarGameScreens, adapted for words.
+private enum MountainIntroContent {
+    static let strategies: [MountainStrategyInfo] = [
+        MountainStrategyInfo(assetName: "ExactEasyIcon", icon: "wind", title: "البدء السهل", detail: "ابدأ الصوت تدريجيًا وبلطف."),
+        MountainStrategyInfo(assetName: "ExactLightIcon", icon: "waveform.path", title: "التلامس الخفيف", detail: "انطق الحروف بلمسة خفيفة دون ضغط.")
+    ]
+    static let steps: [MountainHowToStep] = [
+        MountainHowToStep(number: 1, title: "شاهد", detail: "شرح اللعبة"),
+        MountainHowToStep(number: 2, title: "انطق الكلمة", detail: "بالاستراتيجية"),
+        MountainHowToStep(number: 3, title: "وجّه العصفور", detail: "بصوتك")
+    ]
+}
+
+struct MountainIntroScreen: View {
+
+    let landscape: () -> AnyView
+    var onStart: () -> Void = {}
+    var onShowTutorial: () -> Void = {}
+    var onBack: (() -> Void)? = nil
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Color("GameBlack").ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                landscape()
+                    .frame(height: 300)
+                Spacer()
+            }
+            .ignoresSafeArea(edges: .top)
+
+            ViewThatFits(in: .vertical) {
+                sheet
+                ScrollView { sheet }
+                    .scrollIndicators(.hidden)
+            }
+            .ignoresSafeArea(edges: .bottom)
+        }
+        .overlay(alignment: .topLeading) { backButton }
+        .environment(\.layoutDirection, .rightToLeft)
+    }
+
+    private var backButton: some View {
+
+        Button { onBack?() } label: {
+            Image(systemName: "chevron.right")
+                .font(.system(size: SalisIcon.regular, weight: .semibold))
+                .foregroundStyle(Color("Indigo50"))
+                .frame(width: SalisSize.iconButton, height: SalisSize.iconButton)
+                .background(Color.white.opacity(0.15), in: Circle())
+        }
+        .frame(minWidth: SalisSize.minTouchTarget, minHeight: SalisSize.minTouchTarget)
+        .padding(.top, SalisSpacing.xs)
+        .padding(.horizontal, SalisSpacing.screenMargin)
+        .accessibilityLabel("رجوع")
+    }
+
+    private var sheet: some View {
+        VStack(alignment: .leading, spacing: 0) {
+
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: SalisSpacing.xxs) {
+                    Text("هضبة الكلمات")
+                        .font(.system(.title, weight: .bold))
+                        .foregroundStyle(Color("Indigo50"))
+                    Text("٥ تكرارات")
+                        .font(.system(.footnote))
+                        .foregroundStyle(Color("Indigo200"))
+                }
+                Spacer()
+            }
+
+            HStack(spacing: SalisSpacing.gutter) {
+                ForEach(MountainIntroContent.strategies) { MountainStrategyCard(info: $0) }
+            }
+            .padding(.top, SalisSpacing.lg)
+
+            VStack(alignment: .leading, spacing: SalisSpacing.md) {
+                Text("كيف تلعب؟")
+                    .font(.system(.callout, weight: .semibold))
+                    .foregroundStyle(Color("Indigo50"))
+                HStack(alignment: .top, spacing: SalisSpacing.gutter) {
+                    ForEach(MountainIntroContent.steps) { MountainStepView(step: $0) }
+                }
+            }
+            .padding(.top, SalisSpacing.xl)
+
+            Spacer(minLength: SalisSpacing.md)
+
+            Button(action: onStart) {
+                Text(SalisButtonLabel.start)
+                    .font(SalisFont.button)
+                    .foregroundStyle(Color("Navy800"))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: SalisSize.primaryButtonHeight)
+                    .background(Color("Yellow500"),
+                                in: RoundedRectangle(cornerRadius: SalisRadius.button))
+            }
+        }
+        .padding(.horizontal, SalisSpacing.screenMargin)
+        .padding(.top, SalisSpacing.xl)
+        .padding(.bottom, SalisSpacing.xxl)
+        .frame(maxWidth: .infinity)
+        .frame(maxHeight: 590)
+        .background(
+            Color("Navy800")
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: SalisRadius.sheet,
+                                                  topTrailingRadius: SalisRadius.sheet))
+                .ignoresSafeArea(edges: .bottom)
+        )
+    }
+
+    private var tutorialButton: some View {
+        Button(action: onShowTutorial) {
+            Text("شرح اللعبة")
+                .font(SalisFont.secondary)
+                .foregroundStyle(Color("Indigo50"))
+                .padding(.horizontal, SalisSpacing.md)
+                .frame(minHeight: SalisSize.secondaryButtonHeight)
+                .mountainGlassCapsule()
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func mountainGlassCapsule() -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.tint(Color("Indigo500").opacity(0.35)).interactive(), in: Capsule())
+        } else {
+            self
+                .background(Color("Indigo500").opacity(0.5), in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.25), lineWidth: 1))
+        }
+    }
+}
+
+private enum MountainStrategyCardSpacing {
+    static let height: CGFloat = 154
+    static let iconToTitle: CGFloat = 18.6
+    static let titleToDetail: CGFloat = 8
+}
+
+private struct MountainStrategyCard: View {
+    let info: MountainStrategyInfo
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MountainStrategyIcon(info: info)
+                .frame(maxWidth: .infinity)
+            Text(info.title)
+                .font(.system(.subheadline, weight: .semibold))
+                .foregroundStyle(Color("Indigo50"))
+                .lineLimit(2, reservesSpace: true)
+                .padding(.top, MountainStrategyCardSpacing.iconToTitle)
+            Text(info.detail)
+                .font(.system(.caption))
+                .lineSpacing(2)
+                .foregroundStyle(Color("Indigo200"))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, MountainStrategyCardSpacing.titleToDetail)
+        }
+        .padding(SalisSpacing.sm)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(minHeight: MountainStrategyCardSpacing.height, alignment: .top)
+        .background(Color("CardSurface"),
+                    in: RoundedRectangle(cornerRadius: SalisRadius.card))
+        .overlay(
+            RoundedRectangle(cornerRadius: SalisRadius.card)
+                .stroke(Color("Indigo500"), lineWidth: SalisBorder.regular)
+        )
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct MountainStrategyIcon: View {
+    let info: MountainStrategyInfo
+
+    var body: some View {
+        Group {
+            if UIImage(named: info.assetName) != nil {
+                Image(info.assetName)
+                    .resizable()
+                    .scaledToFit()
+            } else {
+                Image(systemName: info.icon)
+                    .font(.system(size: 24, weight: .regular))
+            }
+        }
+        .foregroundStyle(Color("Yellow500"))
+        .frame(width: 52, height: 19)
+    }
+}
+
+private struct MountainStepView: View {
+    let step: MountainHowToStep
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text("\(step.number)")
+                .font(.system(.subheadline, weight: .semibold))
+                .foregroundStyle(Color("Indigo50"))
+                .frame(width: 32, height: 32)
+                .background(Color("Indigo400"), in: Circle())
+            Text(step.title)
+                .font(.system(.subheadline, weight: .semibold))
+                .foregroundStyle(Color("Indigo50"))
+                .multilineTextAlignment(.center)
+                .padding(.top, SalisSpacing.sm)
+            Text(step.detail)
+                .font(.system(.caption))
+                .foregroundStyle(Color("Indigo200"))
+                .multilineTextAlignment(.center)
+                .padding(.top, SalisSpacing.xxs)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text("الخطوة \(step.number): \(String(localized: step.title)) \(String(localized: step.detail))"))
+    }
+}
+
+struct MountainTutorialScreen: View {
+    var showsStartButton = false
+    var onStart: () -> Void = {}
+    var onClose: () -> Void = {}
+
+    @State private var player: AVPlayer? = {
+        guard let url = Bundle.main.url(forResource: "SalisEasyOnsetTutorial", withExtension: "mp4") else { return nil }
+        return AVPlayer(url: url)
+    }()
+
+    @State private var isPlaying = false
+    @State private var playbackError: String?
+
+    var body: some View {
+        ZStack {
+            Color("GameBlack").ignoresSafeArea()
+
+            VStack(spacing: SalisSpacing.md) {
+                VStack(spacing: SalisSpacing.md) {
+                    header
+                    ScrollView {
+                        VStack(spacing: SalisSpacing.md) {
+                            video
+                            if let playbackError { Text(playbackError).foregroundStyle(Color("Coral500")) }
+                            instructions
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                }
+                .padding(SalisSpacing.md)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color("Navy800"), in: RoundedRectangle(cornerRadius: SalisRadius.sheet))
+                .overlay(
+                    RoundedRectangle(cornerRadius: SalisRadius.sheet)
+                        .stroke(Color("Indigo500"), lineWidth: SalisBorder.regular)
+                )
+
+                if showsStartButton {
+                    Button { player?.pause(); onStart() } label: {
+                        Text(SalisButtonLabel.start)
+                            .font(SalisFont.button)
+                            .foregroundStyle(Color("Navy800"))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: SalisSize.primaryButtonHeight)
+                            .background(Color("Yellow500"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
+                    }
+                }
+            }
+            .padding(.horizontal, SalisSpacing.screenMargin)
+            .padding(.vertical, SalisSpacing.md)
+        }
+        .onDisappear { player?.pause() }
+    }
+
+    private func playVideo() {
+        guard let player else { return }
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            try AVAudioSession.sharedInstance().setActive(true)
+            player.play()
+        } catch { playbackError = "تعذّر تشغيل الفيديو." }
+    }
+
+    private var header: some View {
+        HStack {
+            Button { player?.pause(); onClose() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: SalisIcon.close, weight: .semibold))
+                    .foregroundStyle(Color("Indigo50"))
+                    .frame(width: SalisSize.iconButton, height: SalisSize.iconButton)
+                    .background(Color.white.opacity(SalisIcon.buttonBackgroundOpacity), in: Circle())
+            }
+            .frame(minWidth: SalisSize.minTouchTarget, minHeight: SalisSize.minTouchTarget)
+            .accessibilityLabel("إغلاق")
+            Spacer()
+            Text("شرح اللعبة")
+                .font(SalisFont.secondary.weight(.semibold))
+                .foregroundStyle(Color("Indigo50"))
+                .padding(.horizontal, SalisSpacing.md)
+                .frame(minHeight: SalisSize.secondaryButtonHeight)
+                .background(Color("Indigo500").opacity(0.5), in: Capsule())
+        }
+    }
+
+    private var video: some View {
+        Group {
+            if let player {
+                ZStack {
+                    VideoPlayer(player: player)
+                    if !isPlaying {
+                        Button { playVideo() } label: {
+                            ZStack {
+                                Circle().fill(Color.black.opacity(0.35)).frame(width: 84, height: 84)
+                                Circle().fill(Color("Yellow500")).frame(width: 58, height: 58)
+                                Image(systemName: "play.fill").foregroundStyle(Color("Navy800"))
+                            }
+                        }
+                        .accessibilityLabel("تشغيل الفيديو")
+                    }
+                }
+                .onReceive(player.publisher(for: \.timeControlStatus)) { status in
+                    isPlaying = status != .paused
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { _ in
+                    player.seek(to: .zero)
+                    isPlaying = false
+                }
+            } else {
+                placeholder
+            }
+        }
+        .aspectRatio(0.94, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: SalisRadius.button))
+    }
+
+    private var placeholder: some View {
+        VStack(spacing: SalisSpacing.sm) {
+            Image(systemName: "video.slash").font(.largeTitle)
+            Text("الفيديو غير متاح")
+                .font(SalisFont.secondary)
+        }
+        .foregroundStyle(Color("Indigo200"))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color("GameBlack"))
+    }
+
+    private var instructions: some View {
+        VStack(alignment: .leading, spacing: SalisSpacing.xs) {
+            Text("التعليمات:")
+                .font(SalisFont.caption.weight(.semibold))
+                .foregroundStyle(Color("Yellow300"))
+            Text("هضبة الكلمات · البدء السهل والتلامس الخفيف")
+                .font(SalisFont.secondary)
+                .foregroundStyle(Color("Indigo50"))
+            Text("يرجى اللعب في غرفة هادئة بعيدة عن الازعاج لضمان دقة التقاط الصوت، ويفضل ارتداء سماعات الرأس للحصول على أفضل تجربة لعب.")
+                .font(SalisFont.caption)
+                .foregroundStyle(Color("Indigo100"))
+            Text("طريقة اللعب:\n\nالصعود: خذ نفسًا، ثم ابدأ بإخراج الهواء برفق وانطق الكلمة تدريجيًا ليصعد العصفور إلى قمة الجبل.\n\nالنزول: توقف عن النطق وخذ شهيقًا أثناء نزول العصفور.\n\nالتكرار: انطق الكلمة مجددًا مع الزفير ليصعد العصفور إلى الجبل التالي، وكرّر ذلك خمس مرات.")
+                .font(SalisFont.caption)
+                .foregroundStyle(Color("Indigo200"))
+        }
+        .padding(SalisSpacing.cardPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color("CardSurface").opacity(0.6), in: RoundedRectangle(cornerRadius: SalisRadius.card))
+        .overlay(
+            RoundedRectangle(cornerRadius: SalisRadius.card)
+                .stroke(Color("Indigo500"), lineWidth: SalisBorder.regular)
+        )
+    }
+}
+
+struct MountainResultScreen: View {
+    let earned: Int
+    let word: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var onFeedback: () -> Void = {}
+    var onPlayAgain: () -> Void = {}
+    var onClose: () -> Void = {}
+
+    @State private var filledStars = 0
+    @State private var shownCount = 0
+
+    var body: some View {
+        ZStack {
+            Color("GameBlack").ignoresSafeArea()
+
+            VStack(spacing: SalisSpacing.xl) {
+                header
+                Spacer(minLength: 0)
+                starBadge
+                VStack(spacing: SalisSpacing.xs) {
+                    Text("أحسنت")
+                        .font(.system(size: 34, weight: .bold))
+                        .foregroundStyle(Color("Indigo50"))
+                    Text("واصل التدريب على الاستراتيجية.")
+                        .font(SalisFont.secondary)
+                        .foregroundStyle(Color("Indigo100"))
+                }
+                statsCard
+                Spacer(minLength: 0)
+                buttons
+            }
+            .padding(SalisSpacing.screenMargin)
+        }
+        .sensoryFeedback(.success, trigger: shownCount) { old, new in
+            new > old
+        }
+        .task { await revealStars() }
+    }
+
+    private func revealStars() async {
+        do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+        let total = min(5, max(0, earned))
+        if reduceMotion { filledStars = total; shownCount = total; return }
+        guard total > 0 else { return }
+        for index in 1...total {
+            guard !Task.isCancelled else { return }
+            filledStars = index
+            withAnimation(.easeOut(duration: 0.2)) { shownCount = index }
+            do { try await Task.sleep(for: .milliseconds(220)) } catch { return }
+        }
+    }
+
+    private func starSlot(_ index: Int, size: CGFloat, x: CGFloat, y: CGFloat) -> some View {
+        ZStack {
+            Image(systemName: "star")
+                .font(.system(size: size))
+                .foregroundStyle(Color("Indigo300"))
+            Image(systemName: "star.fill")
+                .font(.system(size: size))
+                .foregroundStyle(Color("Yellow500"))
+                .scaleEffect(filledStars > index ? 1 : 0.2)
+                .opacity(filledStars > index ? 1 : 0)
+                .animation(.spring(duration: 0.5, bounce: 0.5), value: filledStars)
+        }
+        .offset(x: x, y: y)
+    }
+
+    private var header: some View {
+        HStack {
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: SalisIcon.close, weight: .semibold))
+                    .foregroundStyle(Color("Indigo50"))
+                    .frame(width: SalisSize.iconButton, height: SalisSize.iconButton)
+                    .background(Color.white.opacity(SalisIcon.buttonBackgroundOpacity), in: Circle())
+            }
+            .frame(minWidth: SalisSize.minTouchTarget, minHeight: SalisSize.minTouchTarget)
+            .accessibilityLabel("إغلاق")
+            Spacer()
+            Text("نتيجة التمرين")
+                .font(SalisFont.secondary.weight(.semibold))
+                .foregroundStyle(Color("Indigo50"))
+        }
+    }
+
+    private var starBadge: some View {
+        ZStack {
+            Circle().fill(Color("GlowBottom")).frame(width: 172, height: 172)
+            Circle().stroke(Color("Indigo500"), lineWidth: SalisBorder.regular).frame(width: 148, height: 148)
+            starSlot(0, size: 34, x: 96, y: -36)
+            starSlot(1, size: 80, x: 0, y: 0)
+            starSlot(2, size: 34, x: -96, y: -36)
+            starSlot(3, size: 29, x: 91, y: 66)
+            starSlot(4, size: 29, x: -91, y: 66)
+            Circle().fill(Color("Indigo200")).frame(width: 6, height: 6).offset(x: -104, y: -78)
+            Circle().fill(Color("Indigo50")).frame(width: 5, height: 5).offset(x: 104, y: -80)
+            Circle().fill(Color("Coral500")).frame(width: 6, height: 6).offset(x: -112, y: 6)
+            Circle().fill(Color("Indigo200")).frame(width: 6, height: 6).offset(x: 108, y: 20)
+        }
+        .frame(height: 190)
+        .accessibilityHidden(true)
+    }
+
+    private var statsCard: some View {
+        HStack {
+            stat(value: "\(shownCount)/5", label: "نجوم",
+                 icon: "star.fill", tint: Color("Indigo50"), iconColor: Color("Yellow500"))
+            Divider().overlay(Color("Indigo500"))
+            stat(value: "\(earned)/5", label: "تكرارات مكتملة",
+                 icon: "checkmark", tint: Color("Coral500"), iconColor: Color("Coral500"))
+        }
+        .padding(SalisSpacing.cardPadding)
+        .frame(height: 124)
+        .background(Color("GlowBottom"), in: RoundedRectangle(cornerRadius: SalisRadius.card))
+        .overlay(
+            RoundedRectangle(cornerRadius: SalisRadius.card)
+                .stroke(Color("Indigo500"), lineWidth: SalisBorder.regular)
+        )
+    }
+
+    private func stat(value: String, label: LocalizedStringKey, icon: String,
+                      tint: Color, iconColor: Color) -> some View {
+        VStack(spacing: SalisSpacing.xxs) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(iconColor)
+                .frame(width: 36, height: 36)
+                .background(tint.opacity(0.16), in: Circle())
+            Text(value)
+                .font(SalisFont.title)
+                .monospacedDigit()
+                .foregroundStyle(Color("Indigo50"))
+            Text(label)
+                .font(SalisFont.caption)
+                .foregroundStyle(Color("Indigo200"))
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var buttons: some View {
+        VStack(spacing: SalisSpacing.sm) {
+            Button(action: onFeedback) {
+                Text("كيف كانت تجربتك؟")
+                    .font(SalisFont.button)
+                    .foregroundStyle(Color("Navy800"))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: SalisSize.primaryButtonHeight)
+                    .background(Color("Yellow500"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
+            }
+            Button(action: onPlayAgain) {
+                Text(earned == 5 ? "الكلمة التالية" : "العب مرة ثانية")
+                    .font(SalisFont.button)
+                    .foregroundStyle(Color("Indigo50"))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: SalisSize.primaryButtonHeight)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: SalisRadius.button)
+                            .stroke(Color("Indigo500"), lineWidth: SalisBorder.regular)
+                    )
+            }
+        }
+    }
+}
+
+struct MountainFeedbackScreen: View {
+    let word: String
+    let userRecording: URL?
+    let recordingPending: Bool
+    var onDone: (String?, String?) -> Void
+
+    @State private var player = ModelAudioPlayer()
+
+    @State private var applied: Bool? = nil
+    @State private var feeling: Feeling? = nil
+
+    enum Feeling: CaseIterable {
+        case easy, fine, hard
+
+        var value: String {
+            switch self {
+            case .easy: return "مريح"
+            case .fine: return "مناسب"
+            case .hard: return "احتجت جهدًا"
+            }
+        }
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .easy: return "مريح"
+            case .fine: return "مناسب"
+            case .hard: return "احتجت جهدًا"
+            }
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            Color("GameBlack").ignoresSafeArea()
+
+            VStack(alignment: .leading, spacing: SalisSpacing.lg) {
+                topArea
+                    .padding(.horizontal, SalisSpacing.screenMargin)
+                sheet
+            }
+        }
+        .onDisappear { player.stop() }
+    }
+
+    private var topArea: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Button("تخطّى") { player.stop(); onDone(nil, nil) }
+                    .font(SalisFont.secondary)
+                    .foregroundStyle(Color("Indigo50"))
+                    .frame(minHeight: SalisSize.minTouchTarget)
+                Spacer()
+                Text("هضبة الكلمات")
+                    .font(SalisFont.secondary)
+                    .foregroundStyle(Color("Indigo50"))
+                    .padding(.horizontal, SalisSpacing.md)
+                    .frame(minHeight: SalisSize.secondaryButtonHeight)
+                    .background(Color("GlowBottom"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: SalisRadius.button)
+                            .stroke(Color("Indigo500"), lineWidth: SalisBorder.regular)
+                    )
+            }
+            Text("كيف كانت التجربة؟")
+                .font(SalisFont.title)
+                .foregroundStyle(Color("Indigo50"))
+                .padding(.top, SalisSpacing.md)
+            Text("ركّز على تطبيق الاستراتيجية، لا طلاقة الكلام.")
+                .font(SalisFont.caption)
+                .foregroundStyle(Color("Indigo200"))
+                .padding(.top, SalisSpacing.xs)
+        }
+    }
+
+    private var sheet: some View {
+        VStack(spacing: SalisSpacing.md) {
+            ScrollView {
+                VStack(spacing: SalisSpacing.md) {
+                    compareCard
+                    feelingCard
+                }
+            }
+            .scrollIndicators(.hidden)
+
+            Button { player.stop(); onDone(applied.map { $0 ? "نعم" : "ليس بعد" }, feeling?.value) } label: {
+                Text(SalisButtonLabel.saveAndContinue)
+                    .font(SalisFont.button)
+                    .foregroundStyle(Color("Navy800"))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: SalisSize.primaryButtonHeight)
+                    .background(Color("Yellow500"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
+            }
+        }
+        .padding(SalisSpacing.md)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(
+            Color("Navy800")
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: SalisRadius.sheet,
+                                                  topTrailingRadius: SalisRadius.sheet))
+                .ignoresSafeArea(edges: .bottom)
+        )
+    }
+
+    private var compareCard: some View {
+        card(title: "قارن تسجيلك بالنموذج", subtitle: "استمع للنموذج ثم لصوتك") {
+            wordBlock
+        }
+    }
+
+    private var wordBlock: some View {
+        let modelKey = MountainComparisonCatalog.resource(for: word) ?? ""
+        let modelURL = MountainComparisonCatalog.url(for: word)
+        let userKey = "bird_user"
+        let userURL = userRecording.flatMap {
+            FileManager.default.fileExists(atPath: $0.path) ? $0 : nil
+        }
+
+        return VStack(alignment: .leading, spacing: SalisSpacing.xs) {
+            Text(word)
+                .font(SalisFont.secondary.weight(.semibold))
+                .foregroundStyle(Color("Indigo50"))
+
+            audioRow(title: "النموذج الصوتي", buttonColor: Color("Coral500"),
+                     playedColor: Color("Coral500"), restColor: Color("Indigo300"),
+                     played: Int(player.progress(for: modelKey) * 20),
+                     isEnabled: modelURL != nil,
+                     isPlaying: player.isPlaying(modelKey)) {
+                if let modelURL { player.toggle(key: modelKey, url: modelURL) }
+            }
+
+            audioRow(title: "تسجيلك", buttonColor: Color("Indigo400"),
+                     playedColor: Color("Indigo50"), restColor: Color("Indigo50"),
+                     played: Int(player.progress(for: userKey) * 20),
+                     isEnabled: userURL != nil,
+                     isPlaying: player.isPlaying(userKey)) {
+                if let userURL { player.toggle(key: userKey, url: userURL) }
+            }
+
+            if userURL == nil {
+                Text(recordingPending ? "جاري تجهيز تسجيلك…" : "لم يتوفر تسجيل لهذا التمرين.")
+                    .font(SalisFont.caption)
+                    .foregroundStyle(Color("Indigo200"))
+            }
+            if modelURL == nil {
+                Text("النموذج الصوتي غير متاح.")
+                    .font(SalisFont.caption)
+                    .foregroundStyle(Color("Indigo200"))
+            }
+
+            VStack(alignment: .leading, spacing: SalisSpacing.xxs) {
+                Text("هل طبّقت الاستراتيجية؟")
+                    .font(SalisFont.caption.weight(.semibold))
+                    .foregroundStyle(Color("Indigo50"))
+                Text("البدء السهل والتلامس الخفيف")
+                    .font(SalisFont.caption)
+                    .foregroundStyle(Color("Indigo200"))
+            }
+            .padding(.top, SalisSpacing.xs)
+
+            HStack(spacing: SalisSpacing.sm) {
+                choice("نعم", selected: applied == true, showsCheck: true,
+                       minHeight: SalisSize.secondaryButtonHeight) { applied = true }
+                choice("ليس بعد", selected: applied == false, showsCheck: false,
+                       minHeight: SalisSize.secondaryButtonHeight) { applied = false }
+            }
+        }
+    }
+
+    private var feelingCard: some View {
+        card(title: "كيف شعرت أثناء التمرين؟", subtitle: nil) {
+            HStack(spacing: SalisSpacing.sm) {
+                ForEach(Feeling.allCases, id: \.self) { f in
+                    choice(f.title, selected: feeling == f, showsCheck: false) { feeling = f }
+                }
+            }
+        }
+    }
+
+    private func card<Content: View>(title: LocalizedStringKey, subtitle: LocalizedStringKey?,
+                                     @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: SalisSpacing.sm) {
+            VStack(alignment: .leading, spacing: SalisSpacing.xxs) {
+                Text(title)
+                    .font(SalisFont.secondary.weight(.semibold))
+                    .foregroundStyle(Color("Indigo50"))
+                if let subtitle {
+                    Text(subtitle)
+                        .font(SalisFont.caption)
+                        .foregroundStyle(Color("Indigo200"))
+                }
+            }
+            content()
+        }
+        .padding(SalisSpacing.cardPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color("CardSurface"), in: RoundedRectangle(cornerRadius: SalisRadius.card))
+    }
+
+    private func audioRow(title: LocalizedStringKey, buttonColor: Color,
+                          playedColor: Color, restColor: Color, played: Int,
+                          isEnabled: Bool, isPlaying: Bool,
+                          action: @escaping () -> Void) -> some View {
+        HStack(spacing: SalisSpacing.sm) {
+            Text(title)
+                .font(SalisFont.caption.weight(.semibold))
+                .foregroundStyle(Color("Indigo50"))
+                .frame(width: 84, alignment: .leading)
+            MountainWaveformView(playedCount: played, playedColor: playedColor, restColor: restColor)
+            Spacer(minLength: 0)
+            Button(action: action) {
+                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                    .foregroundStyle(Color("Indigo50"))
+                    .frame(width: 48, height: 48)
+                    .background(buttonColor, in: RoundedRectangle(cornerRadius: SalisRadius.button))
+            }
+            .disabled(!isEnabled)
+            .accessibilityLabel(title)
+            .accessibilityValue(isPlaying ? "قيد التشغيل" : "متوقف")
+        }
+        .padding(SalisSpacing.xs)
+        .background(Color("GlowBottom"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
+        .opacity(isEnabled ? 1 : 0.5)
+    }
+
+    private func choice(_ title: LocalizedStringKey, selected: Bool, showsCheck: Bool,
+                        minHeight: CGFloat = SalisSize.primaryButtonHeight,
+                        action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: SalisSpacing.xs) {
+                if selected && showsCheck { Image(systemName: "checkmark") }
+                Text(title)
+            }
+            .font(SalisFont.secondary.weight(selected ? .semibold : .regular))
+            .foregroundStyle(Color("Indigo50"))
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: minHeight)
+            .background(selected ? Color("Indigo500") : Color("Navy800"),
+                        in: RoundedRectangle(cornerRadius: SalisRadius.button))
+            .overlay(
+                RoundedRectangle(cornerRadius: SalisRadius.button)
+                    .stroke(selected ? Color("Indigo300") : Color("Navy800"),
+                            lineWidth: SalisBorder.selected)
+            )
+        }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct MountainWaveformView: View {
+    let playedCount: Int
+    let playedColor: Color
+    let restColor: Color
+
+    private let heights: [CGFloat] = [0.3, 0.5, 0.4, 0.7, 0.9, 0.6, 1, 0.8, 0.5, 0.65,
+                                      0.45, 0.3, 0.55, 0.75, 0.6, 0.4, 0.5, 0.35, 0.6, 0.45]
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(Array(heights.enumerated()), id: \.offset) { i, v in
+                Capsule()
+                    .fill(i < playedCount ? playedColor : restColor.opacity(0.7))
+                    .frame(width: 3, height: max(4, 34 * v))
+            }
+        }
+        .frame(height: 36)
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityHidden(true)
+    }
+}
 
