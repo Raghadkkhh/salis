@@ -21,6 +21,8 @@ struct TabooLobbyView: View {
     @State private var isMicOn = false
     var players: [LobbyPlayer]
     var maxPlayers: Int
+    /// Sample people arrive every few seconds. Off when Game Center brings the real ones.
+    var samplesJoin: Bool = true
 
     var onBack: () -> Void
     var onStart: () -> Void
@@ -33,12 +35,14 @@ struct TabooLobbyView: View {
             LobbyPlayer(name: "نورة", isMe: false, isReady: true, avatar: .girlHijab)
          ],
          maxPlayers: Int = 6,
+         samplesJoin: Bool = true,
          onBack: @escaping () -> Void = {},
          onStart: @escaping () -> Void = {}) {
         self.roomCode = roomCode
         self.isHost = isHost
         self.players = players
         self.maxPlayers = maxPlayers
+        self.samplesJoin = samplesJoin
         self.onBack = onBack
         self.onStart = onStart
     }
@@ -77,7 +81,7 @@ struct TabooLobbyView: View {
             }
             .padding(.horizontal, GroupTheme.margin)
         }
-        .task { await pretendPeopleJoin() }
+        .task { if samplesJoin { await pretendPeopleJoin() } }
     }
 
     /// For now: someone joins every few seconds until the room is full.

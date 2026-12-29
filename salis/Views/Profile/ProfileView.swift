@@ -84,7 +84,9 @@ struct ProfileView: View {
             sectionGap
             BadgesSection(progress: viewModel.progress)
             sectionGap
-            SocialSection(sessionsCount: viewModel.progress.groupSessionsCount)
+            SocialSection(sessionsCount: viewModel.progress.groupSessionsCount,
+                          averageBenefit: viewModel.progress.groupAverageBenefit,
+                          averageConfidence: viewModel.progress.groupAverageConfidence)
         }
         .padding(.horizontal, SalisSpacing.screenMargin)
         .padding(.bottom, SalisSpacing.xxxl)

@@ -225,16 +225,87 @@ struct BadgeTile: View {
     }
 }
 
-// MARK: - قسم التواصل (⚠︎ الحالة الفاضية دايم لين تنربط الألعاب الجماعية)
+// MARK: - قسم التواصل: نتيجة تقييم الجلسات الجماعية (قول بس لا تقول + الديوانية)
+// (ربطته لمياء مع الألعاب الجماعية: يقرا من GroupSessionStore عن طريق ProfileProgress)
 
 struct SocialSection: View {
     let sessionsCount: Int
+    var averageBenefit: Double? = nil
+    var averageConfidence: Double? = nil
 
     var body: some View {
         ProfileCardSection(
             icon: "person.2",
             title: LocalizedStringResource("تطورك في التواصل مع الآخرين", comment: "عنوان قسم الجلسات الجماعية")
         ) {
+            if sessionsCount > 0 {
+                results
+            } else {
+                emptyState
+            }
+        }
+    }
+
+    // MARK: بعد أول جلسة: عدد الجلسات + متوسط الاستفادة والثقة
+
+    private var results: some View {
+        HStack(spacing: SalisSpacing.xs) {
+            statTile(icon: "person.2.fill",
+                     value: Self.arabic(String(sessionsCount)),
+                     label: sessionsCount == 1 ? "جلسة" : "جلسات")
+            statTile(icon: "lightbulb.fill",
+                     value: Self.outOfFive(averageBenefit),
+                     label: "الاستفادة")
+            statTile(icon: "heart.fill",
+                     value: Self.outOfFive(averageConfidence),
+                     label: "الثقة")
+        }
+    }
+
+    private func statTile(icon: String, value: String, label: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(SalisColors.yellow500)
+                .accessibilityHidden(true)
+            Text(verbatim: value)
+                .font(SalisFont.subtitle)
+                .foregroundStyle(SalisColors.indigo50)
+                .minimumScaleFactor(0.8)
+                .lineLimit(1)
+            Text(verbatim: label)
+                .font(SalisFont.secondary)
+                .foregroundStyle(SalisColors.indigo200)
+        }
+        .padding(.vertical, SalisSpacing.md)
+        .frame(maxWidth: .infinity)
+        .overlay(
+            RoundedRectangle(cornerRadius: SalisRadius.card, style: .continuous)
+                .strokeBorder(SalisColors.indigo200.opacity(0.3), lineWidth: SalisBorder.regular)
+        )
+        .accessibilityElement(children: .combine)
+    }
+
+    /// «٤٫٥ من ٥»، أو «—» قبل أي تقييم
+    private static func outOfFive(_ value: Double?) -> String {
+        guard let value else { return "—" }
+        let rounded = (value * 10).rounded() / 10
+        let text = rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%.1f", rounded)
+        return "\(arabic(text)) من ٥"
+    }
+
+    /// أرقام عربية: 4.5 ← ٤٫٥
+    private static func arabic(_ text: String) -> String {
+        let digits: [Character] = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"]
+        return String(text.map { ch in
+            if let v = ch.wholeNumberValue { return digits[v] }
+            return ch == "." ? "٫" : ch
+        })
+    }
+
+    // MARK: قبل أول جلسة (نفس الشكل الأصلي)
+
+    private var emptyState: some View {
             VStack(spacing: SalisSpacing.xs) {
                 Image(systemName: "person.2")
                     .font(.system(size: 26, weight: .semibold))
@@ -258,8 +329,16 @@ struct SocialSection: View {
                     .strokeBorder(SalisColors.indigo200.opacity(0.3), lineWidth: SalisBorder.regular) // ⚠︎
             )
             .accessibilityElement(children: .combine)
-        }
     }
+}
+
+#Preview("بعد ٣ جلسات") {
+    ScrollView {
+        SocialSection(sessionsCount: 3, averageBenefit: 4.3, averageConfidence: 3.5)
+            .padding(SalisSpacing.screenMargin)
+    }
+    .background(SalisColors.navy800)
+    .environment(\.layoutDirection, .rightToLeft)
 }
 
 #Preview {

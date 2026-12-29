@@ -21,17 +21,23 @@ struct DiwaniyaRoomView: View {
     /// changes the topic, so we can see what this phone shows when someone else does it.
     var demoTopicBy: String?
 
+    /// Real people on other phones (Game Center). Off: sample players who talk at random.
+    var online = false
+    @State private var session = GameCenterSession.shared
+
     init(players: [LobbyPlayer] = DiwaniyaRoomView.samplePlayers(),
+         online: Bool = false,
          demoTopicBy: String? = nil,
          onExit: @escaping (TabooSessionResult) -> Void = { _ in }) {
         self.players = players
+        self.online = online
         self.demoTopicBy = demoTopicBy
         self.onExit = onExit
     }
 
     @State private var speakingIDs: Set<UUID> = []
     @State private var mutedIDs: Set<UUID> = []
-    @State private var isMicOn = true
+    @State private var isMicOn = false   // starts off; the player turns it on
     @State private var timesISpoke = 0
     @State private var startDate = Date()
 
@@ -44,6 +50,8 @@ struct DiwaniyaRoomView: View {
     /// Who picked the topic on screen now (anyone can press "غيّر السالفة").
     @State private var topicChooser: LobbyPlayer?
     @State private var showExitDialog = false
+    /// Everyone seen in the room, to name whoever leaves.
+    @State private var seen: [UUID: LobbyPlayer] = [:]
     /// A short note for everyone, e.g. "سالفة جديدة من ريم". Shown for 3 seconds.
     @State private var notice: String?
 
@@ -103,8 +111,24 @@ struct DiwaniyaRoomView: View {
                 speakingIDs.remove(me.id)
             }
         }
-        .task { await pretendTalking() }
-        .task { await otherPlayerUsesTopics() }
+        .task { if online { await watchTalking() } else { await pretendTalking() } }
+        .task { if !online { await otherPlayerUsesTopics() } }
+        .onAppear { if online { session.onGameMessage = { receive($0) } } }
+        .onDisappear { if online { session.onGameMessage = nil } }
+        .onChange(of: session.mutedIDs) { _, muted in if online { mutedIDs = muted } }
+        // Someone came in or left: the circle grows or shrinks, and a short note says who
+        .onChange(of: players.map(\.id)) { old, new in
+            guard online else { return }
+            for p in players { seen[p.id] = p }
+            let before = Set(old), now = Set(new)
+            guard !now.isEmpty else { return }          // the list is being refreshed
+            if let came = players.first(where: { !before.contains($0.id) && !$0.isMe }) {
+                show("\(came.name) \(came.say("دخلت", "دخل")) الديوانية")
+            } else if let goneID = old.first(where: { !now.contains($0) && $0 != me?.id }),
+                      let gone = seen[goneID] {
+                show("\(gone.name) \(gone.say("طلعت", "طلع")) من الديوانية")
+            }
+        }
     }
 
     // MARK: Header: exit + title
@@ -128,7 +152,10 @@ struct DiwaniyaRoomView: View {
     private var circle: some View {
         GeometryReader { geo in
             let size: CGFloat = 44
-            let radius: CGFloat = min(geo.size.width, geo.size.height) / 2 - 44
+            let full: CGFloat = min(geo.size.width, geo.size.height) / 2 - 44
+            // The circle grows as people join (full size at 6)
+            let seated = min(max(players.count, 1), 6)
+            let radius: CGFloat = full * (0.6 + 0.4 * CGFloat(seated) / 6)
             let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
 
             ZStack {
@@ -144,16 +171,20 @@ struct DiwaniyaRoomView: View {
                 ForEach(Array(players.prefix(6).enumerated()), id: \.element.id) { i, player in
                     // Seat 0 at the top, then clockwise
                     seat(player, size: size)
-                        .position(seatPoint(i, center: center, radius: radius))
+                        .position(seatPoint(i, of: seated, center: center, radius: radius))
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
             }
         }
         // Positions are worked out by hand, so keep them from flipping in RTL
         .environment(\.layoutDirection, .leftToRight)
+        // People come and go: seats slide to their new places and the circle grows or shrinks
+        .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.8), value: players.count)
     }
 
-    private func seatPoint(_ i: Int, center: CGPoint, radius: CGFloat) -> CGPoint {
-        let angle: Double = (-90.0 + Double(i) * 60.0) * .pi / 180
+    /// Seats spread evenly around the fire: 2 people face each other, 3 make a triangle…
+    private func seatPoint(_ i: Int, of count: Int, center: CGPoint, radius: CGFloat) -> CGPoint {
+        let angle: Double = (-90.0 + Double(i) * 360.0 / Double(max(count, 1))) * .pi / 180
         let x: CGFloat = center.x + radius * CGFloat(cos(angle))
         let y: CGFloat = center.y + radius * CGFloat(sin(angle))
         return CGPoint(x: x, y: y)
@@ -201,6 +232,10 @@ struct DiwaniyaRoomView: View {
             topicOwner = me
             topicChooser = me
             show("شغّلت دور سالفة للكل")
+            if online, let me {
+                session.send(.topicsOn(by: me.id))
+                session.send(.topic(category: category.rawValue, index: topicIndex, by: me.id))
+            }
         } else {
             topicsOn = true
             show("رجّعت دور سالفة عندك")
@@ -228,9 +263,30 @@ struct DiwaniyaRoomView: View {
             if let notice {
                 noticeBanner(notice)
                     .transition(.opacity)
+            } else if isWaiting {
+                waitingBanner
+                    .transition(.opacity)
             }
         }
         .frame(height: 36)
+    }
+
+    /// Online and alone: wait for someone to come in.
+    private var isWaiting: Bool { online && players.count < 2 }
+
+    private var waitingBanner: some View {
+        HStack(spacing: 8) {
+            ProgressView()
+                .controlSize(.small)
+                .tint(GroupTheme.textSecondary)
+            Text("ننتظر أحد يدخل الديوانية…")
+                .font(GroupTheme.caption.weight(.semibold))
+                .foregroundStyle(GroupTheme.textSecondary)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 36)
+        .background(GroupTheme.card2, in: Capsule())
+        .accessibilityElement(children: .combine)
     }
 
     /// Always the same height: the topic when on, a short hint when off.
@@ -241,6 +297,9 @@ struct DiwaniyaRoomView: View {
                                   chosenBy: chosenByText) { text in
                     topicChooser = me   // I picked it
                     show(text)
+                    if online, let me {
+                        session.send(.topic(category: category.rawValue, index: topicIndex, by: me.id))
+                    }
                 }
                     .transition(.opacity)
             } else {
@@ -278,10 +337,47 @@ struct DiwaniyaRoomView: View {
         }
     }
 
+    // MARK: Real room (Game Center)
+
+    /// What the others did: turned on "دور سالفة" or picked a topic.
+    private func receive(_ message: GroupMessage) {
+        switch message {
+        case .topicsOn(let by):
+            guard let owner = players.first(where: { $0.id == by }) else { return }
+            withAnimation { topicsOn = true; topicOwner = owner; topicChooser = owner }
+            show("\(owner.name) \(owner.say("شغّلت دور سالفة", "شغّل دور سالفة"))")
+        case .topic(let raw, let index, let by):
+            guard let chooser = players.first(where: { $0.id == by }),
+                  let newCategory = DiwaniyaCategory(rawValue: raw) else { return }
+            withAnimation(.easeOut(duration: 0.25)) {
+                category = newCategory
+                topicIndex = index
+                topicChooser = chooser
+                if topicOwner == nil { topicOwner = chooser; topicsOn = true }
+            }
+            show("\(chooser.name) \(chooser.say("اختارت سالفة جديدة", "اختار سالفة جديدة"))")
+        default:
+            break
+        }
+    }
+
+    /// The yellow ring follows real voices: whoever is loud enough now.
+    private func watchTalking() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(250))
+            let now = session.speakingIDs().subtracting(mutedIDs)
+            if let me, now.contains(me.id), !speakingIDs.contains(me.id) { timesISpoke += 1 }
+            if now != speakingIDs {
+                withAnimation(.easeOut(duration: 0.2)) { speakingIDs = now }
+            }
+        }
+    }
+
     // MARK: Pretend room (until Game Center)
 
     private func setUp() {
         startDate = Date()
+        if online { mutedIDs = session.mutedIDs; return }
         let others = players.filter { !$0.isMe }
         if let first = others.first { speakingIDs = [first.id] }
         // Each person chooses to mute or not

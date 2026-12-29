@@ -20,21 +20,30 @@ struct DiwaniyaFlowView: View {
     }
 
     @State private var step: Step = .room
-    @State private var players = DiwaniyaRoomView.samplePlayers()
+    @State private var samplePlayers = DiwaniyaRoomView.samplePlayers()
+    /// Game Center: everyone who opened the Diwaniya joins one random group.
+    @State private var session = GameCenterSession.shared
+    private var players: [LobbyPlayer] { session.isSignedIn ? session.players : samplePlayers }
+    /// Who was in the room when I left, for the result screen (the room list empties on leave).
+    @State private var resultPlayers: [LobbyPlayer] = []
 
     var body: some View {
         ZStack {
             switch step {
             case .room:
-                DiwaniyaRoomView(players: players) { result in
+                DiwaniyaRoomView(players: players, online: session.isSignedIn) { result in
                     DailyActivity.recordPractice()   // today counts in the week and the streak
+                    resultPlayers = players
+                    session.leaveRoom()
                     go(.result(result))
                 }
+                .onAppear { joinRoom() }
+                .onChange(of: session.isSignedIn) { _, signedIn in if signedIn { joinRoom() } }
                 .transition(.opacity)
 
             case .result(let result):
                 DiwaniyaResultView(
-                    players: players,
+                    players: resultPlayers,
                     result: result,
                     onClose: onClose,                       // ✕ → home
                     onSave: { benefit, confidence in          // احفظ وكمّل: save for رحلتي, then home
@@ -51,6 +60,13 @@ struct DiwaniyaFlowView: View {
         .buttonStyle(GroupTapStyle())
         // First time in this game: "الشروط والأحكام" (mentor: real people talk here)
         .groupRulesGate(key: GroupRules.diwaniyaKey)
+        .onDisappear { session.leaveRoom() }
+    }
+
+    /// Random group: no code, everyone in the Diwaniya meets in the same group.
+    private func joinRoom() {
+        guard session.isSignedIn, session.status == .idle else { return }
+        session.join(code: "0", game: .diwaniya, isHost: false)
     }
 
     private func go(_ next: Step) {
