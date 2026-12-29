@@ -38,6 +38,27 @@ final class MountainGameViewModel: ObservableObject {
     }
 
     private let audio = MountainAudioModel()
+    private var recordingCandidate: URL?
+    @Published private(set) var comparisonRecordingURL: URL?
+    @Published private(set) var comparisonRecordingPending = false
+
+    func clearComparisonRecording() {
+        // A still-closing file is deleted by its completion callback.
+        if let url = comparisonRecordingURL { try? FileManager.default.removeItem(at: url) }
+        recordingCandidate = nil
+        comparisonRecordingURL = nil
+        comparisonRecordingPending = false
+    }
+
+    private func acceptRecording(_ url: URL?, candidate: URL) {
+        guard recordingCandidate == candidate else {
+            if let url { try? FileManager.default.removeItem(at: url) }
+            return
+        }
+        comparisonRecordingPending = false
+        comparisonRecordingURL = url
+        if url == nil { try? FileManager.default.removeItem(at: candidate) }
+    }
     private var clock: AnyCancellable?
     private var startTask: Task<Void, Never>?
     private var sessionID = UUID()
@@ -79,6 +100,7 @@ final class MountainGameViewModel: ObservableObject {
     func start() {
         guard !running, !starting else { return }
         stop()
+        clearComparisonRecording()
         let id = UUID()
         sessionID = id
         starting = true
@@ -92,7 +114,20 @@ final class MountainGameViewModel: ObservableObject {
                 return
             }
             do {
-                try await audio.start(startupRobust: robustStartup, gentleAir: adaptiveAirTrial)
+                let url = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("salis_bird_\(id.uuidString).caf")
+                recordingCandidate = url
+                comparisonRecordingPending = true
+                try await audio.start(startupRobust: robustStartup, gentleAir: adaptiveAirTrial,
+                                      recordingURL: url) { [weak self] finalized in
+                    Task { @MainActor in
+                        guard let self else {
+                            if let finalized { try? FileManager.default.removeItem(at: finalized) }
+                            return
+                        }
+                        self.acceptRecording(finalized, candidate: url)
+                    }
+                }
                 guard !Task.isCancelled, sessionID == id else { return }
                 audio.sensitivity(sensitivity)
                 microphoneRoute = audio.microphoneRoute
@@ -103,6 +138,7 @@ final class MountainGameViewModel: ObservableObject {
                 print("[SALIS-AB] profile=\(adaptiveAirTrial ? "E" : (robustStartup ? "C" : (shortAirTrial ? "B" : "A")))")
             } catch {
                 guard sessionID == id else { return }
+                comparisonRecordingPending = false
                 self.error = error.localizedDescription
                 starting = false
             }
