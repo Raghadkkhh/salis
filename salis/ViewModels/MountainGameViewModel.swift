@@ -97,9 +97,14 @@ final class MountainGameViewModel: ObservableObject {
         UserDefaults.standard.set(practiceWordIndex, forKey: "SalisV1PracticeWordIndex54")
     }
 
-    func start() {
+    func start(resumingFrom completed: Int = 0) {
         guard !running, !starting else { return }
         stop()
+        if completed > 0 {
+            var next = exercise
+            next.resume(completed: completed)
+            exercise = next
+        }
         clearComparisonRecording()
         let id = UUID()
         sessionID = id
@@ -145,8 +150,14 @@ final class MountainGameViewModel: ObservableObject {
         }
     }
 
+    private var muteUntil = Date.distantPast
+
+    func muteMic(for seconds: Double) {
+        muteUntil = Date().addingTimeInterval(seconds)
+    }
+
     private func receive(_ frames: [MountainSignal]) {
-        guard running, let last = frames.last else { return }
+        guard running, Date() >= muteUntil, let last = frames.last else { return }
         if let label = diagnosticLabel {
             for f in frames {
                 print("[SALIS-CAL] label=\(label) frame=\(f.frameCount) rms=\(f.rmsDB) high=\(f.airDB) floor=\(f.noiseDB) highFloor=\(f.airNoiseDB) periodic=\(f.periodicity) air=\(f.air) softAir=\(f.airEvidence) earlyAir=\(f.earlyAirEvidence) voice=\(f.voice) calibrated=\(f.calibrated)")
