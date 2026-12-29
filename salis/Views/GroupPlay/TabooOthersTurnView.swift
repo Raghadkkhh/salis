@@ -44,7 +44,7 @@ struct TabooOthersTurnView: View {
     }
 
     @State private var secondsLeft = 180
-    @State private var isMicOn = false
+    @State private var isMicOn = GameCenterSession.shared.isMicOn   // same as the last screen
     @State private var showExitAlert = false
     @State private var revealed: TabooGuess?   // the guess being shown now
     @State private var burst = 0

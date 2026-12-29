@@ -15,6 +15,8 @@ struct LobbyPlayer: Identifiable {
     let isMe: Bool
     let isReady: Bool
     let avatar: Avatar
+    /// Made the room (or became the host when the old one left). Only the host's card is lit.
+    var isHost = false
 }
 
 enum RoomCode {

@@ -61,7 +61,7 @@ struct TabooMyTurnView: View {
     @State private var wordIndex = 0
     @State private var selectedID: UUID?
     @State private var pendingGuess: Task<Void, Never>?
-    @State private var isMicOn = false
+    @State private var isMicOn = GameCenterSession.shared.isMicOn   // same as the last screen
     @State private var showExitAlert = false
     @State private var showMicAlert = false
     @Environment(\.openURL) private var openURL
@@ -112,10 +112,6 @@ struct TabooMyTurnView: View {
             }
         }
         .task { await runTimer() }
-        .onAppear {
-            // Mic is on only if the person already allowed it. We ask the first time they tap it.
-            isMicOn = false   // group games: the mic starts off, the player turns it on
-        }
         .onChange(of: isMicOn) { _, on in GameCenterSession.shared.setMicOn(on) }
         .alert("المايك مقفل", isPresented: $showMicAlert) {
             Button("مو الحين", role: .cancel) {}

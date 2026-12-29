@@ -72,6 +72,8 @@ final class GameCenterSession: NSObject {
     private(set) var mutedIDs: Set<UUID> = []
     /// My mic (starts off in every room).
     private var micOn = false
+    /// Each screen's mic button starts from this, so the lobby, my turn and their turn all agree.
+    var isMicOn: Bool { micOn }
     /// Everyone in the room, me first.
     private(set) var players: [LobbyPlayer] = []
     /// Joined someone's room by its number, and after 20 seconds nobody is there
@@ -89,6 +91,8 @@ final class GameCenterSession: NSObject {
     private var request: GKMatchRequest?
     /// Remote players by their Game Center id.
     private var others: [String: LobbyPlayer] = [:]
+    /// Game Center id of the host when it is someone else (nil when I am the host).
+    private var hostID: String?
     private var order: [String] = []
 
     // MARK: Sign in
@@ -164,6 +168,7 @@ final class GameCenterSession: NSObject {
         request = nil
         others = [:]
         order = []
+        hostID = nil
         players = []
         status = .idle
         nobodyFound = false
@@ -245,7 +250,7 @@ final class GameCenterSession: NSObject {
         let avatar = Avatar(storedValue: UserDefaults.standard.integer(forKey: PlayerStorageKey.avatar))
         return LobbyPlayer(id: Self.stableID(GKLocalPlayer.local.gamePlayerID),
                            name: name.isEmpty ? GKLocalPlayer.local.displayName : name,
-                           isMe: true, isReady: true, avatar: avatar)
+                           isMe: true, isReady: true, avatar: avatar, isHost: isHost)
     }
 
     private func attach(_ match: GKMatch) {
@@ -268,7 +273,8 @@ final class GameCenterSession: NSObject {
 
     private func receive(_ message: GroupMessage, from id: String) {
         switch message {
-        case .hello(let name, let avatar, _):
+        case .hello(let name, let avatar, let theirHost):
+            if theirHost { hostID = id }
             print("🎮 GameCenter: hello from \(id) → id here \(Self.stableID(id)), my id \(myID)")
             if others[id] == nil {
                 order.append(id)
@@ -282,7 +288,8 @@ final class GameCenterSession: NSObject {
         case .mic(let on, let by):
             if on { mutedIDs.remove(by) } else { mutedIDs.insert(by) }
         case .newHost(let id, _, _):
-            if id == GKLocalPlayer.local.gamePlayerID { isHost = true }
+            if id == GKLocalPlayer.local.gamePlayerID { isHost = true; hostID = nil } else { hostID = id }
+            refreshPlayers()
         default:
             break
         }
@@ -306,7 +313,11 @@ final class GameCenterSession: NSObject {
 
     private func refreshPlayers() {
         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-            players = [me] + order.compactMap { others[$0] }
+            players = [me] + order.compactMap { id in
+                guard var p = others[id] else { return nil }
+                p.isHost = (id == hostID)
+                return p
+            }
         }
         if players.count >= 2 { nobodyFound = false }
     }

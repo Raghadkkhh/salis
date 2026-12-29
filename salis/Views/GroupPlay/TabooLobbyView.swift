@@ -18,7 +18,7 @@ struct TabooLobbyView: View {
     /// true: I made the room, so I see "انطلق". false: I joined, so I wait for the host.
     var isHost: Bool
     @State private var newRoomCode = RoomCode.make()
-    @State private var isMicOn = false
+    @State private var isMicOn = GameCenterSession.shared.isMicOn   // same as the last screen
     var players: [LobbyPlayer]
     var maxPlayers: Int
     /// Sample people arrive every few seconds. Off when Game Center brings the real ones.
@@ -52,6 +52,8 @@ struct TabooLobbyView: View {
     /// People who joined while I wait (by the invite or the room code).
     /// For now they come at random; Game Center will send the real ones.
     @State private var joined: [LobbyPlayer] = []
+    /// Who is talking now (real rooms): their card gets the yellow border.
+    @State private var speakingIDs: Set<UUID> = []
     private var everyone: [LobbyPlayer] { players + joined }
 
     var body: some View {
@@ -82,6 +84,14 @@ struct TabooLobbyView: View {
             .padding(.horizontal, GroupTheme.margin)
         }
         .task { if samplesJoin { await pretendPeopleJoin() } }
+        .task {
+            guard !samplesJoin else { return }
+            while !Task.isCancelled {
+                let now = GameCenterSession.shared.speakingIDs()
+                if now != speakingIDs { withAnimation(.easeOut(duration: 0.15)) { speakingIDs = now } }
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        }
     }
 
     /// For now: someone joins every few seconds until the room is full.
@@ -156,7 +166,7 @@ struct TabooLobbyView: View {
             // Whoever joins takes its place and it moves on; at 6 it goes away.
             LazyVGrid(columns: columns, spacing: GroupTheme.gutter) {
                 ForEach(everyone) { player in
-                    PlayerSlot(player: player)
+                    PlayerSlot(player: player, isSpeaking: speakingIDs.contains(player.id))
                         .transition(.scale(scale: 0.8).combined(with: .opacity))
                 }
                 if everyone.count < maxPlayers {
@@ -215,15 +225,22 @@ struct TabooLobbyView: View {
         }
     }
 
+    /// The game needs at least 2 people: alone, "انطلق" is faded and does nothing.
+    private var canStart: Bool { everyone.count >= 2 }
+
     private var hostStartButton: some View {
         Button(action: onStart) {
             Text("انطلق")
                 .font(.system(.body, weight: .semibold))   // 17, grows with Dynamic Type
-                .foregroundStyle(GroupTheme.buttonText)
+                .foregroundStyle(GroupTheme.buttonText.opacity(canStart ? 1 : 0.6))
                 .frame(maxWidth: .infinity)
                 .frame(height: GroupTheme.mainButtonHeight)
-                .background(GroupTheme.button, in: .rect(cornerRadius: GroupTheme.radiusButton))
+                .background(GroupTheme.button.opacity(canStart ? 1 : 0.35),
+                            in: .rect(cornerRadius: GroupTheme.radiusButton))
+                .animation(.easeOut(duration: 0.2), value: canStart)
         }
+        .disabled(!canStart)
+        .accessibilityHint(canStart ? "" : "ننتظر لاعب ثاني على الأقل")
     }
 }
 
@@ -231,17 +248,18 @@ struct TabooLobbyView: View {
 
 private struct PlayerSlot: View {
     let player: LobbyPlayer
+    var isSpeaking = false
 
     var body: some View {
         VStack(spacing: 10) {
             ZStack(alignment: .bottomLeading) {
                 PlayerAvatar(avatar: player.avatar, size: 48)
-                if player.isReady {
-                    Image(systemName: "checkmark")
+                if player.isHost {   // a small crown: only on the host
+                    Image(systemName: "crown.fill")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(GroupTheme.background)
                         .frame(width: 24, height: 24)
-                        .background(GroupTheme.highlight, in: Circle())
+                        .background(GroupTheme.button, in: Circle())
                         .padding(2)
                         .background(GroupTheme.card, in: Circle())
                         .offset(x: -8, y: 6)
@@ -261,11 +279,12 @@ private struct PlayerSlot: View {
         .background(GroupTheme.card, in: .rect(cornerRadius: GroupTheme.radiusCard))
         .overlay(
             RoundedRectangle(cornerRadius: GroupTheme.radiusCard)
-                .strokeBorder(player.isReady ? GroupTheme.highlight : GroupTheme.border,
-                              lineWidth: player.isReady ? GroupTheme.selectedBorderWidth : GroupTheme.borderWidth)
+                .strokeBorder(isSpeaking ? GroupTheme.highlight : GroupTheme.border,
+                              lineWidth: isSpeaking ? GroupTheme.selectedBorderWidth : GroupTheme.borderWidth)
         )
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(player.isReady ? "\(player.name)، جاهز" : "\(player.name)، ينتظر")
+        .accessibilityLabel(player.isHost ? "\(player.name)، صاحب الغرفة" : player.name)
+        .accessibilityValue(isSpeaking ? "يتكلم" : "")
     }
 }
 

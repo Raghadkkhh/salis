@@ -73,7 +73,7 @@ struct TabooFlowView: View {
                     // Game Center: the real people in this room. Without it: sample players
                     // (the host is ريم; when I join, I am سلطان).
                     players: session.isSignedIn ? session.players : [
-                        LobbyPlayer(name: "ريم", isMe: isHost, isReady: true, avatar: .girlLongHair),
+                        LobbyPlayer(name: "ريم", isMe: isHost, isReady: true, avatar: .girlLongHair, isHost: true),
                         LobbyPlayer(name: "سلطان", isMe: !isHost, isReady: true, avatar: .boyShemagh),
                         LobbyPlayer(name: "نورة", isMe: false, isReady: true, avatar: .girlHijab)
                     ],
