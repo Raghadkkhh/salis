@@ -31,7 +31,7 @@ nonisolated final class GroupVoice: @unchecked Sendable {
     private weak var match: GKMatch?
     private var isRunning = false
     /// The mic buttons set this. Off: nothing is sent (the others hear nothing).
-    private var micOn = true
+    private var micOn = false
     /// When each player was last loud (key: Game Center id, or `meKey` for me).
     private var lastLoud: [String: Date] = [:]
     static let meKey = "me"
@@ -109,6 +109,10 @@ nonisolated final class GroupVoice: @unchecked Sendable {
         input.installTap(onBus: 0, bufferSize: 1024, format: micFormat) { [weak self] buffer, _ in
             self?.send(buffer)
         }
+        // Voice processing needs the speaker side in the graph from the start
+        // (without it: "auou/vpio render err -1" over and over)
+        _ = engine.mainMixerNode
+        engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)
         engine.prepare()
         do {
             try engine.start()

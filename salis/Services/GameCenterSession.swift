@@ -70,6 +70,8 @@ final class GameCenterSession: NSObject {
     private(set) var isHost = false
     /// Players whose mic is off.
     private(set) var mutedIDs: Set<UUID> = []
+    /// My mic (starts off in every room).
+    private var micOn = false
     /// Everyone in the room, me first.
     private(set) var players: [LobbyPlayer] = []
     /// The flow (room, start, host changes) listens here.
@@ -78,6 +80,8 @@ final class GameCenterSession: NSObject {
     var onGameMessage: ((GroupMessage) -> Void)?
 
     private var match: GKMatch?
+    /// The room I joined last, so I can look again when everyone else leaves.
+    private var lastJoin: (code: String, game: GroupGame, isHost: Bool)?
     private var request: GKMatchRequest?
     /// Remote players by their Game Center id.
     private var others: [String: LobbyPlayer] = [:]
@@ -107,11 +111,15 @@ final class GameCenterSession: NSObject {
     // MARK: Room
 
     /// Joins the room for this code. Everyone with the same game and code lands in the same match.
-    func join(code: String, game: GroupGame, isHost: Bool) {
+    func join(code: String, game: GroupGame, isHost: Bool, keepMic: Bool = false) {
         guard isSignedIn, GKLocalPlayer.local.isAuthenticated else { print("🎮 GameCenter: join skipped, not signed in"); return }
         leave()
         print("🎮 GameCenter: joining group \(Self.group(code: code, game: game)) host=\(isHost)")
+        lastJoin = (code, game, isHost)
         self.isHost = isHost
+        if !keepMic { micOn = false }             // a new room: the mic starts off
+        GroupVoice.shared.setMicOn(micOn)
+        mutedIDs = micOn ? [] : [myID]
         players = [me]
         status = .searching
 
@@ -152,6 +160,7 @@ final class GameCenterSession: NSObject {
     /// The host closes the room: every phone leaves.
     func closeRoomForAll() {
         send(.roomClosed)
+        lastJoin = nil
         leaveSoon()
     }
 
@@ -162,6 +171,7 @@ final class GameCenterSession: NSObject {
             send(.newHost(id: next, name: nextPlayer.name, leaver: me.name))
         }
         send(.bye)
+        lastJoin = nil
         leaveSoon()
     }
 
@@ -189,6 +199,7 @@ final class GameCenterSession: NSObject {
 
     /// The mic buttons call this: mute or unmute me for everyone.
     func setMicOn(_ on: Bool) {
+        micOn = on
         GroupVoice.shared.setMicOn(on)
         let id = myID
         if on { mutedIDs.remove(id) } else { mutedIDs.insert(id) }
@@ -204,7 +215,11 @@ final class GameCenterSession: NSObject {
     }
 
     func send(_ message: GroupMessage) {
-        guard let match, let data = try? JSONEncoder().encode(message) else { return }
+        guard let match, let data = try? JSONEncoder().encode(message) else {
+            print("🎮 GameCenter: NOT sent (no room) \(message)")
+            return
+        }
+        print("🎮 GameCenter: sent \(message)")
         try? match.sendData(toAllPlayers: data, with: .reliable)
     }
 
@@ -233,12 +248,16 @@ final class GameCenterSession: NSObject {
     private func sayHello() {
         let me = me
         send(.hello(name: me.name, avatar: me.avatar.rawValue, isHost: isHost))
+        send(.mic(on: micOn, by: myID))   // so the newcomer shows my mic right
     }
 
     private func receive(_ message: GroupMessage, from id: String) {
         switch message {
         case .hello(let name, let avatar, _):
-            if others[id] == nil { order.append(id) }
+            if others[id] == nil {
+                order.append(id)
+                mutedIDs.insert(Self.stableID(id))   // muted until their mic message says otherwise
+            }
             others[id] = LobbyPlayer(id: Self.stableID(id), name: name, isMe: false, isReady: true,
                                      avatar: Avatar(storedValue: avatar))
             refreshPlayers()
@@ -260,7 +279,13 @@ final class GameCenterSession: NSObject {
         others[id] = nil
         order.removeAll { $0 == id }
         refreshPlayers()
-        if others.isEmpty, match != nil { status = .searching }
+        // Everyone else left: this match is empty, so look for people again with the same
+        // room (a match can't take new people once it is made). Whoever comes back finds me.
+        if others.isEmpty, match != nil, let room = lastJoin {
+            print("🎮 GameCenter: alone now, searching again")
+            let wasHost = isHost
+            join(code: room.code, game: room.game, isHost: wasHost || room.isHost, keepMic: true)
+        }
     }
 
     private func refreshPlayers() {
@@ -293,7 +318,11 @@ extension GameCenterSession: GKMatchDelegate {
             GroupVoice.shared.receive(data.dropFirst(), from: id)
             return
         }
-        guard let message = try? JSONDecoder().decode(GroupMessage.self, from: data) else { return }
+        guard let message = try? JSONDecoder().decode(GroupMessage.self, from: data) else {
+            print("🎮 GameCenter: got a message this version can't read (other phone has a different build?)")
+            return
+        }
+        print("🎮 GameCenter: got \(message)")
         Task { @MainActor in self.receive(message, from: id) }
     }
 

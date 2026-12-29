@@ -41,10 +41,8 @@ struct GroupMicButton: View {
         .accessibilityLabel(isOn ? "المايك شغّال" : "المايك مقفل")
         .accessibilityHint("اضغط عشان تشغّل أو تكتم المايك")
         .onAppear {
-            // In the app: the mic starts on only if permission was given.
-            // Previews can't ask for permission, so leave them as they are.
-            let isPreview = ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
-            if !isPreview { isOn = AVAudioApplication.shared.recordPermission == .granted }
+            // Group games: the mic always starts off; the player turns it on when ready.
+            isOn = false
         }
         // Real voice (Game Center room): others hear me only when the mic is on
         .onChange(of: isOn) { _, on in GameCenterSession.shared.setMicOn(on) }

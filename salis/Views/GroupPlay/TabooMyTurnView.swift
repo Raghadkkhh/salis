@@ -114,7 +114,7 @@ struct TabooMyTurnView: View {
         .task { await runTimer() }
         .onAppear {
             // Mic is on only if the person already allowed it. We ask the first time they tap it.
-            isMicOn = AVAudioApplication.shared.recordPermission == .granted
+            isMicOn = false   // group games: the mic starts off, the player turns it on
         }
         .onChange(of: isMicOn) { _, on in GameCenterSession.shared.setMicOn(on) }
         .alert("المايك مقفل", isPresented: $showMicAlert) {
