@@ -57,6 +57,10 @@ struct ContentView: View {
             }
         }
         .ignoresSafeArea()
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if !isFirstLaunch { closeSplash() }
+        }
         .task {
             try? await Task.sleep(for: .seconds(reduceMotion ? 0.5 : 4.5))
             withAnimation(.easeOut(duration: 0.4)) {
