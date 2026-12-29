@@ -38,18 +38,24 @@ struct RoomEntryView: View {
     var onCreate: () -> Void
     /// Gets the 4-digit code in Arabic digits, e.g. ٤٨٢٧
     var onJoin: (String) -> Void
+    /// Real rooms only: is there a room with this code? No → a note under the boxes, no lobby.
+    var checkRoom: ((String) async -> Bool)?
 
     init(game: GroupGame = .taboo,
          onBack: @escaping () -> Void = {},
          onCreate: @escaping () -> Void = {},
-         onJoin: @escaping (String) -> Void = { _ in }) {
+         onJoin: @escaping (String) -> Void = { _ in },
+         checkRoom: ((String) async -> Bool)? = nil) {
         self.game = game
         self.onBack = onBack
         self.onCreate = onCreate
         self.onJoin = onJoin
+        self.checkRoom = checkRoom
     }
 
     @State private var code = ""
+    @State private var isChecking = false
+    @State private var noRoom = false
     @FocusState private var isCodeFocused: Bool
 
     private let codeLength = 4
@@ -144,11 +150,18 @@ struct RoomEntryView: View {
 
             codeBoxes
 
+            if noRoom {
+                Text("ما فيه غرفة بهالرمز، الرمز صحيح؟")
+                    .font(GroupTheme.caption.weight(.semibold))
+                    .foregroundStyle(GroupTheme.button)
+                    .transition(.opacity)
+            }
+
             Button {
-                onJoin(code)
+                join()
             } label: {
                 // Before the code is complete: muted yellow. Complete: full yellow.
-                Text("ادخل")
+                Text(isChecking ? "نبحث عن الغرفة…" : "ادخل")
                     .font(GroupTheme.buttonFont)
                     .foregroundStyle(GroupTheme.buttonText.opacity(isCodeComplete ? 1 : 0.6))
                     .frame(maxWidth: .infinity)
@@ -157,7 +170,21 @@ struct RoomEntryView: View {
                                 in: .rect(cornerRadius: GroupTheme.radiusButton))
                     .animation(.easeOut(duration: 0.2), value: isCodeComplete)
             }
-            .disabled(!isCodeComplete)
+            .disabled(!isCodeComplete || isChecking)
+        }
+        .animation(.easeOut(duration: 0.2), value: noRoom)
+    }
+
+    private func join() {
+        isCodeFocused = false
+        guard let checkRoom else { onJoin(code); return }
+        let typed = code
+        isChecking = true
+        noRoom = false
+        Task {
+            let found = await checkRoom(typed)
+            isChecking = false
+            if found { onJoin(typed) } else { noRoom = true }
         }
     }
 
@@ -170,7 +197,9 @@ struct RoomEntryView: View {
                 .focused($isCodeFocused)
                 .opacity(0.01)
                 .onChange(of: code) { _, newValue in
+                    noRoom = false
                     code = String(RoomCode.arabicDigits(newValue).prefix(codeLength))
+                    if code.count == codeLength { isCodeFocused = false }   // all 4 digits: keyboard down
                 }
 
             HStack(spacing: GroupTheme.gutter) {

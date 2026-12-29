@@ -54,12 +54,15 @@ struct TabooFlowView: View {
                     onBack: onClose,
                     onCreate: {                                   // new room, new code
                         roomCode = RoomCode.make(); isHost = true
+                        if session.isSignedIn { RoomRegistry.open(code: roomCode) }   // so others can find it
                         go(.lobby(code: roomCode, isHost: true))
                     },
                     onJoin: { code in                             // same lobby, their code
                         roomCode = code; isHost = false
                         go(.lobby(code: code, isHost: false))
-                    }
+                    },
+                    // Real rooms: a wrong code says so right away instead of waiting in the lobby
+                    checkRoom: session.isSignedIn ? { code in await RoomRegistry.exists(code: code) } : nil
                 )
                 .transition(.opacity)
 
@@ -81,6 +84,7 @@ struct TabooFlowView: View {
                         if session.isSignedIn, amHost, session.players.count > 1 {
                             withAnimation(.easeOut(duration: 0.2)) { showLobbyExit = true }
                         } else {
+                            if session.isSignedIn, amHost { RoomRegistry.close(code: roomCode) }   // left it empty
                             session.leaveRoom()
                             go(.entry)
                         }
@@ -114,6 +118,7 @@ struct TabooFlowView: View {
                         )
                         .environment(\.closeRoomForAll, {
                             showLobbyExit = false
+                            RoomRegistry.close(code: roomCode)
                             session.closeRoomForAll()
                             go(.entry)
                         })
@@ -139,6 +144,7 @@ struct TabooFlowView: View {
                     }
                 )
                 .environment(\.closeRoomForAll, (session.isSignedIn && amHost) ? {
+                    RoomRegistry.close(code: roomCode)
                     session.closeRoomForAll()
                     go(.entry)
                 } : nil)

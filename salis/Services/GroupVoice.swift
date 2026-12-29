@@ -19,8 +19,6 @@ nonisolated final class GroupVoice: @unchecked Sendable {
 
     /// First byte of a voice packet. Game messages are JSON and start with "{".
     static let packetTag: UInt8 = 0x01
-    /// 400 samples = 800 bytes (25 ms), under Game Center's limit for unreliable data.
-    static let samplesPerPacket = 400
 
     /// A fresh engine for every room, dropped on leave (detaching nodes one by one can crash).
     private var engine: AVAudioEngine?
@@ -111,10 +109,6 @@ nonisolated final class GroupVoice: @unchecked Sendable {
         input.installTap(onBus: 0, bufferSize: 1024, format: micFormat) { [weak self] buffer, _ in
             self?.send(buffer)
         }
-        // Voice processing needs the speaker side in the graph from the start
-        // (without it: "auou/vpio render err -1" over and over)
-        _ = engine.mainMixerNode
-        engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)
         engine.prepare()
         do {
             try engine.start()
@@ -151,17 +145,9 @@ nonisolated final class GroupVoice: @unchecked Sendable {
         for i in 0..<Int(out.frameLength) { let v = Float(samples[i]) / 32768; sum += v * v }
         noteLevel((sum / Float(max(out.frameLength, 1))).squareRoot(), for: Self.meKey)
 
-        // Small packets: Game Center drops unreliable data over about 1000 bytes when the phones
-        // are on different networks (one at home, one on 5G), so a big packet never arrives.
-        var start = 0
-        let total = Int(out.frameLength)
-        while start < total {
-            let count = min(Self.samplesPerPacket, total - start)
-            var packet = Data([Self.packetTag])
-            packet.append(UnsafeBufferPointer(start: samples + start, count: count))
-            try? match.sendData(toAllPlayers: packet, with: .unreliable)
-            start += count
-        }
+        var packet = Data([Self.packetTag])
+        packet.append(UnsafeBufferPointer(start: samples, count: Int(out.frameLength)))
+        try? match.sendData(toAllPlayers: packet, with: .unreliable)
     }
 
     // MARK: Others → speaker

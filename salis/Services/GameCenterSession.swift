@@ -74,6 +74,10 @@ final class GameCenterSession: NSObject {
     private var micOn = false
     /// Everyone in the room, me first.
     private(set) var players: [LobbyPlayer] = []
+    /// Joined someone's room by its number, and after 20 seconds nobody is there
+    /// (Game Center has no list of rooms, so a wrong number just waits forever).
+    private(set) var nobodyFound = false
+    private var joinNumber = 0
     /// The flow (room, start, host changes) listens here.
     var onMessage: ((GroupMessage) -> Void)?
     /// The game screen listens here while a game is playing.
@@ -122,6 +126,15 @@ final class GameCenterSession: NSObject {
         mutedIDs = micOn ? [] : [myID]
         players = [me]
         status = .searching
+        nobodyFound = false
+        joinNumber += 1
+        let thisJoin = joinNumber
+        if !isHost {
+            Task {
+                try? await Task.sleep(for: .seconds(20))
+                if thisJoin == joinNumber, players.count < 2 { nobodyFound = true }
+            }
+        }
 
         let request = GKMatchRequest()
         request.minPlayers = 2
@@ -153,6 +166,8 @@ final class GameCenterSession: NSObject {
         order = []
         players = []
         status = .idle
+        nobodyFound = false
+        joinNumber += 1
         isHost = false
         mutedIDs = []
     }
@@ -254,6 +269,7 @@ final class GameCenterSession: NSObject {
     private func receive(_ message: GroupMessage, from id: String) {
         switch message {
         case .hello(let name, let avatar, _):
+            print("🎮 GameCenter: hello from \(id) → id here \(Self.stableID(id)), my id \(myID)")
             if others[id] == nil {
                 order.append(id)
                 mutedIDs.insert(Self.stableID(id))   // muted until their mic message says otherwise
@@ -292,6 +308,7 @@ final class GameCenterSession: NSObject {
         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
             players = [me] + order.compactMap { others[$0] }
         }
+        if players.count >= 2 { nobodyFound = false }
     }
 
     /// The same UUID on every phone for one Game Center player.

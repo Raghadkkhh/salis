@@ -343,12 +343,18 @@ struct DiwaniyaRoomView: View {
     private func receive(_ message: GroupMessage) {
         switch message {
         case .topicsOn(let by):
-            guard let owner = players.first(where: { $0.id == by }) else { return }
+            guard let owner = session.players.first(where: { $0.id == by }) else {
+                print("🎮 GameCenter: topicsOn from unknown id \(by), room has \(session.players.map(\.id))")
+                return
+            }
             withAnimation { topicsOn = true; topicOwner = owner; topicChooser = owner }
             show("\(owner.name) \(owner.say("شغّلت دور سالفة", "شغّل دور سالفة"))")
         case .topic(let raw, let index, let by):
-            guard let chooser = players.first(where: { $0.id == by }),
-                  let newCategory = DiwaniyaCategory(rawValue: raw) else { return }
+            guard let chooser = session.players.first(where: { $0.id == by }),
+                  let newCategory = DiwaniyaCategory(rawValue: raw) else {
+                print("🎮 GameCenter: topic from unknown id \(by), room has \(session.players.map(\.id))")
+                return
+            }
             withAnimation(.easeOut(duration: 0.25)) {
                 category = newCategory
                 topicIndex = index

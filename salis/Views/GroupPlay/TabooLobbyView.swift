@@ -192,15 +192,20 @@ struct TabooLobbyView: View {
 
     // MARK: Start button
 
+    /// Joined by a number and nobody is there after 20 seconds (real rooms only).
+    private var nobodyFound: Bool { !samplesJoin && GameCenterSession.shared.nobodyFound }
+
     @ViewBuilder
     private var startButton: some View {
         if isHost {
             hostStartButton
         } else {
             HStack(spacing: 8) {
-                ProgressView()
-                    .tint(GroupTheme.textHint)
-                Text("ننتظر صاحب الغرفة يبدأ")
+                if !nobodyFound {
+                    ProgressView()
+                        .tint(GroupTheme.textHint)
+                }
+                Text(nobodyFound ? "ما لقينا أحد بهالرقم، الرقم صحيح؟" : "ننتظر صاحب الغرفة يبدأ")
                     .font(GroupTheme.body)
                     .foregroundStyle(GroupTheme.textHint)
             }
