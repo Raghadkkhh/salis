@@ -233,6 +233,7 @@ final class CarGameViewModel {
     private func handleTokens(_ tokens: [String]) {
         guard !isPaused else { return }
         lastTokens = tokens
+        if tokens.count < consumed { consumed = 0 }
         if !tokens.isEmpty { tokensEverArrived = true }
         heard = tokens.joined(separator: " ")
         evaluateTokens(allowLast: !detector.speakingNow)
@@ -387,7 +388,7 @@ final class CarGameViewModel {
         nextBump += 1
         breathProgress = 0
         awaitingOnset = true
-        consumed = lastTokens.count
+        if recognitionOn { beginSpeech() } else { consumed = lastTokens.count }
         hint = "كمّل الجملة مباشرة مع النفَس، وابدأ الصوت بنعومة"
         state = .driving
         withAnimation(.easeInOut(duration: 0.8)) { travelled = target }
@@ -420,7 +421,7 @@ final class CarGameViewModel {
         layout = RoadLayout(phrases: sentences[index].phrases)
         travelled = 0; nextBump = 0; breathProgress = 0
         awaitingOnset = false
-        consumed = lastTokens.count
+        if recognitionOn { beginSpeech() } else { consumed = lastTokens.count }
         hint = nil
         state = .driving
         beginRecording(index: index)
