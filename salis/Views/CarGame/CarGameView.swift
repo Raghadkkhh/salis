@@ -58,7 +58,7 @@ struct CarGameView: View {
         .onChange(of: viewModel.rewardTick) { _, _ in
             launchStars(viewModel.rewardCount)
         }
-        .sensoryFeedback(.warning, trigger: viewModel.speakNudge)
+        .sensoryFeedback(.impact(weight: .medium), trigger: viewModel.speakNudge)
         .sensoryFeedback(.success, trigger: displayedStars) { old, new in
             new > old
         }

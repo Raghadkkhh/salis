@@ -307,9 +307,9 @@ private extension View {
 }
 
 private enum StrategyCardSpacing {
-    static let height: CGFloat = 151
+    static let height: CGFloat = 154
     static let iconToTitle: CGFloat = 18.6
-    static let titleToDetail: CGFloat = 23.8
+    static let titleToDetail: CGFloat = 8
 }
 
 private struct StrategyCard: View {
@@ -322,6 +322,7 @@ private struct StrategyCard: View {
             Text(info.title)
                 .font(.system(.subheadline, weight: .semibold))
                 .foregroundStyle(Color("Indigo50"))
+                .lineLimit(2, reservesSpace: true)
                 .padding(.top, StrategyCardSpacing.iconToTitle)
             Text(info.detail)
                 .font(.system(.caption))

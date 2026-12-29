@@ -50,6 +50,11 @@ final class CarGameViewModel {
     var points = 0
     private(set) var rewardTick = 0
     private(set) var speakNudge = 0
+    @ObservationIgnored private var talkedAtBump = 0.0
+    @ObservationIgnored private var idleAtBump = 0.0
+    @ObservationIgnored private var arrivedAt = Date.distantPast
+    @ObservationIgnored private var muteUntil = Date.distantPast
+    @ObservationIgnored private var lastNudge = Date.distantPast
     private(set) var rewardCount = 0
     var debugHold = false
     var debugBreath = false
@@ -190,6 +195,7 @@ final class CarGameViewModel {
 
     private func handle(_ frame: FrameFeatures) {
         guard !isPaused else { return }
+        guard Date.now >= muteUntil else { return }
         let events = detector.process(frame)
         readingsCount += 1
         liveDB = detector.smoothedDB
@@ -282,6 +288,14 @@ final class CarGameViewModel {
         }
     }
 
+    private func nudge() {
+        lastNudge = .now
+        idleAtBump = 0
+        talkedAtBump = 0
+        muteUntil = Date.now.addingTimeInterval(1.0)
+        speakNudge += 1
+    }
+
     private func tick(_ dt: Double) {
         guard !isPaused else { return }
         let talking = detector.speakingNow || debugHold
@@ -321,6 +335,9 @@ final class CarGameViewModel {
             if nextBump < bumps.count, travelled >= bumps[nextBump] {
                 travelled = bumps[nextBump]
                 state = .atBump
+                arrivedAt = .now
+                idleAtBump = 0
+                talkedAtBump = 0
                 breathProgress = 0
                 debugBreathTime = 0
                 consumed = lastTokens.count
@@ -343,10 +360,24 @@ final class CarGameViewModel {
 
             if talking && !breathing {
                 hint = "هذا كلام مو نفَس، اسكت وخذ نفَس 🌬️"
+                idleAtBump = 0
+                if Date.now.timeIntervalSince(arrivedAt) > 1.2 {
+                    talkedAtBump += dt
+                }
+                if talkedAtBump >= 0.6, Date.now.timeIntervalSince(lastNudge) > 2.0 {
+                    nudge()
+                }
             } else if breathing {
+                talkedAtBump = 0
+                idleAtBump = 0
                 hint = "حلو، كمّل النفَس 🌬️"
             } else {
+                talkedAtBump = 0
                 hint = "خذ نفَس هادي، يكفي أنه ينسمع"
+                idleAtBump += dt
+                if idleAtBump >= 6 {
+                    nudge()
+                }
             }
 
         case .idle, .sentenceDone, .finished:
