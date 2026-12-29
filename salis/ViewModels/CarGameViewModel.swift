@@ -314,6 +314,7 @@ final class CarGameViewModel {
             if !detector.isCalibrating && countdownLeft <= 0 {
                 state = .driving
                 hint = nil
+                nudge()
                 beginRecording(index: sentenceIndex)
             }
 
