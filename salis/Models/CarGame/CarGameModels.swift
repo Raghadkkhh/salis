@@ -145,6 +145,6 @@ enum CarGameIntroContent {
     static let steps: [HowToStep] = [
         HowToStep(number: 1, title: "شاهد", detail: "شرح اللعبة"),
         HowToStep(number: 2, title: "انطق الجُملة", detail: "بالاستراتيجية"),
-        HowToStep(number: 3, title: "قف عند المطب", detail: "خذ نفس")
+        HowToStep(number: 3, title: "قف عند المطب", detail: "شهيق ثم زفير")
     ]
 }

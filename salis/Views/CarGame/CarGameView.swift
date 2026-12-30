@@ -38,6 +38,9 @@ struct CarGameView: View {
                     .zIndex(1)
                 sentenceCard
                 Spacer()
+                if let word = viewModel.stalledWord {
+                    stalledPill(word)
+                }
                 statusCard
             }
             .padding(.horizontal, SalisSpacing.screenMargin)
@@ -233,6 +236,27 @@ struct CarGameView: View {
         return result
     }
 
+    private func stalledPill(_ word: String) -> some View {
+        Text("قل: «\(word)»")
+            .font(SalisFont.secondary.weight(.bold))
+            .foregroundStyle(Color("Navy800"))
+            .padding(.horizontal, SalisSpacing.md)
+            .padding(.vertical, SalisSpacing.xs)
+            .background(Color("Yellow500"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
+            .fixedSize()
+            .keyframeAnimator(initialValue: CGFloat(0), trigger: viewModel.speakNudge) { content, x in
+                content.offset(x: x)
+            } keyframes: { _ in
+                KeyframeTrack {
+                    LinearKeyframe(12, duration: 0.05)
+                    LinearKeyframe(-12, duration: 0.1)
+                    LinearKeyframe(8, duration: 0.1)
+                    LinearKeyframe(-8, duration: 0.1)
+                    LinearKeyframe(0, duration: 0.05)
+                }
+            }
+    }
+
     private var statusCard: some View {
         HStack(spacing: SalisSpacing.md) {
             VStack(alignment: .leading, spacing: SalisSpacing.xxs) {
@@ -269,7 +293,7 @@ struct CarGameView: View {
         case .idle:         return "جاهز"
         case .calibrating:  return "اهدأ لحظة"
         case .driving:      return "تكلّم بوضوح"
-        case .atBump:       return "خذ نفس"
+        case .atBump:       return "شهيق ثم زفير"
         case .sentenceDone: return "أحسنت!"
         case .finished:     return "خلّصت!"
         }
@@ -599,7 +623,7 @@ private struct BumpBand: View {
             .frame(height: max(height, 1))
 
             if active {
-                Text("خذ نفس")
+                Text("شهيق ثم زفير")
                     .font(SalisFont.caption.weight(.bold))
                     .foregroundStyle(Color("Navy800"))
                     .padding(.horizontal, SalisSpacing.sm)
