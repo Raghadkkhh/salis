@@ -204,19 +204,14 @@ struct TabooLobbyView: View {
 
     // MARK: Start button
 
-    /// Joined by a number and nobody is there after 20 seconds (real rooms only).
-    private var nobodyFound: Bool { !samplesJoin && GameCenterSession.shared.nobodyFound }
-
     @ViewBuilder
     private var startButton: some View {
         if isHost {
             hostStartButton
         } else {
             HStack(spacing: 8) {
-                if !nobodyFound {
-                    ProgressView()
-                        .tint(GroupTheme.textHint)
-                }
+                ProgressView()
+                    .tint(GroupTheme.textHint)
                 Text(waitingText)
                     .font(GroupTheme.body)
                     .foregroundStyle(GroupTheme.textHint)
@@ -229,7 +224,6 @@ struct TabooLobbyView: View {
 
     /// Joining takes Game Center a few seconds (Apple's servers), so the player knows it isn't stuck.
     private var waitingText: String {
-        if nobodyFound { return "ما لقينا أحد بهالرقم، الرقم صحيح؟" }
         if !samplesJoin && everyone.count < 2 { return "ندخلك الغرفة… ممكن تاخذ ثواني" }
         return "ننتظر صاحب الغرفة يبدأ"
     }

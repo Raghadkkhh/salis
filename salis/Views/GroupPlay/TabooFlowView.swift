@@ -77,7 +77,7 @@ struct TabooFlowView: View {
                         LobbyPlayer(name: "سلطان", isMe: !isHost, isReady: true, avatar: .boyShemagh),
                         LobbyPlayer(name: "نورة", isMe: false, isReady: true, avatar: .girlHijab)
                     ],
-                    maxPlayers: 6,
+                    maxPlayers: GameCenterSession.maxPlayers,
                     samplesJoin: !session.isSignedIn,
                     onBack: {
                         // Host with people in the room: choose. Everyone else just leaves.
@@ -102,6 +102,24 @@ struct TabooFlowView: View {
                 // Signed in after the room opened: join now
                 .onChange(of: session.isSignedIn) { _, signedIn in
                     if signedIn, let code { session.join(code: code, game: .taboo, isHost: isHost) }
+                }
+                // Joined by a number and nobody came in 20 seconds: ask, don't just wait
+                .overlay {
+                    if session.nobodyFound, !amHost, !showLobbyExit {
+                        GroupExitDialog(
+                            title: "ما لقينا أحد بهالرقم",
+                            message: "تأكد من الرقم مع صاحب الغرفة، أو انتظر شوي.",
+                            stayTitle: "أدخل الرقم مرة ثانية",
+                            leaveTitle: "أنتظر شوي",
+                            systemImage: "number",
+                            onStay: {
+                                session.leaveRoom()
+                                go(.entry)
+                            },
+                            onLeave: { withAnimation(.easeOut(duration: 0.2)) { session.keepWaiting() } }
+                        )
+                        .transition(.opacity)
+                    }
                 }
                 .overlay {
                     if showLobbyExit {

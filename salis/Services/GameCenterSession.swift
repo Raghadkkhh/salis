@@ -92,6 +92,8 @@ final class GameCenterSession: NSObject {
     /// Each phone sends a tiny "I'm here" every second. Nothing from someone for 3 seconds:
     /// their connection is weak (it shows on screen and goes away when they're back).
     static let pingTag: UInt8 = 0x02
+    /// Most people in one room.
+    static let maxPlayers = 6
     private var lastSeen: [String: Date] = [:]
     /// Players whose connection is weak right now (not me).
     private(set) var weakIDs: Set<UUID> = []
@@ -99,6 +101,10 @@ final class GameCenterSession: NSObject {
     private(set) var connectionWeak = false
     /// True while this phone is asking Game Center for more people for the room.
     private var isAdding = false
+    /// Goes up each time a new "look for people" starts, so an old one that ends late is ignored.
+    private var addingRound = 0
+    /// When the current "look for people" started.
+    private var addingSince = Date.distantPast
     /// The room takes new people until the host presses "انطلق" (the Diwaniya never closes).
     private var roomOpen = false
     /// Remote players by their Game Center id.
@@ -155,7 +161,7 @@ final class GameCenterSession: NSObject {
 
         let request = GKMatchRequest()
         request.minPlayers = 2
-        request.maxPlayers = 6
+        request.maxPlayers = Self.maxPlayers
         request.playerGroup = Self.group(code: code, game: game)
         self.request = request
 
@@ -168,6 +174,16 @@ final class GameCenterSession: NSObject {
                 print("🎮 GameCenter: findMatch failed \(error.localizedDescription)")
                 if status == .searching { status = .failed("ما قدرنا نوصل للغرفة. تأكد من النت وجرب مرة ثانية.") }
             }
+        }
+    }
+
+    /// "أنتظر شوي" on the "nobody found" popup: keep looking and ask again in 20 seconds.
+    func keepWaiting() {
+        nobodyFound = false
+        let thisJoin = joinNumber
+        Task {
+            try? await Task.sleep(for: .seconds(20))
+            if thisJoin == joinNumber, players.count < 2 { nobodyFound = true }
         }
     }
 
@@ -294,6 +310,7 @@ final class GameCenterSession: NSObject {
                 if connectionWeak != allQuiet { connectionWeak = allQuiet }   // nobody reaches me: it's me
                 let weak = allQuiet ? [] : Set(quiet.map { Self.stableID($0) })
                 if weakIDs != weak { weakIDs = weak }
+                if isAdding, now.timeIntervalSince(addingSince) > 10 { restartAdding() }
                 try? await Task.sleep(for: .seconds(1))
             }
         }
@@ -310,26 +327,62 @@ final class GameCenterSession: NSObject {
     /// The one with the smallest Game Center id does it, so every phone agrees who it is.
     private func keepAddingPlayers() {
         guard let match, let request, roomOpen else { return }
-        let everyone = match.players.map(\.gamePlayerID) + [GKLocalPlayer.local.gamePlayerID]
-        let iAmTheAdder = everyone.min() == GKLocalPlayer.local.gamePlayerID
+        // A room with a host (قول بس لا تقول): the host lets people in. Seen at home: the guest
+        // with the smallest id was picked instead, and a third player waited and never got in.
+        // No host (the Diwaniya): the smallest Game Center id, so every phone agrees who it is.
+        let iAmTheAdder: Bool
+        if isHost {
+            iAmTheAdder = true
+        } else if hostID != nil {
+            iAmTheAdder = false
+        } else {
+            let everyone = match.players.map(\.gamePlayerID) + [GKLocalPlayer.local.gamePlayerID]
+            iAmTheAdder = everyone.min() == GKLocalPlayer.local.gamePlayerID
+        }
         if !iAmTheAdder {
             if isAdding { GKMatchmaker.shared().cancel(); isAdding = false }
             return
         }
-        guard !isAdding, match.players.count < request.maxPlayers - 1 else { return }
+        let here = match.players.count + 1   // them + me
+        guard !isAdding, here < request.maxPlayers else { return }
+        // Adding people asks for how many MORE may come, not the room's total: asking for 6
+        // was refused ("Constraint violation key=numPlayers value=6 max=5", seen in Xcode),
+        // so nobody new ever got in. Ask for the free places left.
+        let addRequest = GKMatchRequest()
+        addRequest.minPlayers = 1
+        addRequest.maxPlayers = request.maxPlayers - here
+        addRequest.playerGroup = request.playerGroup
         isAdding = true
+        addingRound += 1
+        addingSince = Date()
+        let round = addingRound
         print("🎮 GameCenter: looking for more people (\(match.players.count + 1) here)")
         Task {
             do {
-                try await GKMatchmaker.shared().addPlayers(to: match, matchRequest: request)
+                try await GKMatchmaker.shared().addPlayers(to: match, matchRequest: addRequest)
                 print("🎮 GameCenter: someone new was added")
             } catch {
                 print("🎮 GameCenter: adding stopped \(error.localizedDescription)")
             }
-            guard self.match === match else { return }
+            guard self.match === match, round == self.addingRound else { return }   // an old round: ignore
             self.isAdding = false
             try? await Task.sleep(for: .milliseconds(300))   // short gap: whoever comes in now waits less
             self.keepAddingPlayers()   // keep the door open for the next person
+        }
+    }
+
+    /// Seen at home: after the second player came in, Game Center's "add people" never ended and
+    /// never took the third one, so she waited forever. Start it fresh: when someone comes in,
+    /// and every 10 seconds while the room is open.
+    private func restartAdding() {
+        guard isAdding else { keepAddingPlayers(); return }
+        GKMatchmaker.shared().cancel()
+        isAdding = false
+        addingRound += 1          // the cancelled one is now old
+        print("🎮 GameCenter: looking again")
+        Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            self.keepAddingPlayers()
         }
     }
 
@@ -342,7 +395,7 @@ final class GameCenterSession: NSObject {
     private func receive(_ message: GroupMessage, from id: String) {
         switch message {
         case .hello(let name, let avatar, let theirHost):
-            if theirHost { hostID = id }
+            if theirHost { hostID = id; keepAddingPlayers() }   // now I know the host lets people in
             print("🎮 GameCenter: hello from \(id) → id here \(Self.stableID(id)), my id \(myID)")
             heard(id)
             if others[id] == nil {
@@ -358,6 +411,7 @@ final class GameCenterSession: NSObject {
             if on { mutedIDs.remove(by) } else { mutedIDs.insert(by) }
         case .newHost(let id, _, _):
             if id == GKLocalPlayer.local.gamePlayerID { isHost = true; hostID = nil } else { hostID = id }
+            keepAddingPlayers()   // the new host lets people in from now on
             refreshPlayers()
         default:
             break
@@ -368,6 +422,7 @@ final class GameCenterSession: NSObject {
 
     private func playerLeft(_ id: String) {
         lastSeen[id] = nil
+        if id == hostID { hostID = nil }   // the host dropped without passing it on: the smallest id lets people in
         GroupVoice.shared.remove(id)
         others[id] = nil
         order.removeAll { $0 == id }
@@ -435,7 +490,7 @@ extension GameCenterSession: GKMatchDelegate {
             case .connected:
                 self.status = .connected
                 self.sayHello()          // the newcomer needs to know who I am
-                self.keepAddingPlayers() // who looks for people may change now
+                self.restartAdding()     // start looking fresh (the old look may be stuck)
             case .disconnected:
                 self.playerLeft(id)
                 self.keepAddingPlayers()

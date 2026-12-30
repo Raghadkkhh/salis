@@ -21,6 +21,9 @@ struct GroupExitDialog: View {
     var message = "لو طلعت الحين، الباقين بيكملون بدونك."
     /// The stay button. The Diwaniya says "كمّل" (it's a chat, not a game).
     var stayTitle = "كمّل اللعب"
+    /// The second (text) button. nil: "بطلع" (or "بطلع بس…" for the host).
+    var leaveTitle: String? = nil
+    var systemImage = "rectangle.portrait.and.arrow.right"
     let onStay: () -> Void
     let onLeave: () -> Void
 
@@ -32,7 +35,7 @@ struct GroupExitDialog: View {
                 .accessibilityHidden(true)
 
             VStack(spacing: GroupTheme.padding) {
-                Image(systemName: "rectangle.portrait.and.arrow.right")
+                Image(systemName: systemImage)
                     .font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(GroupTheme.textHint)
                     .frame(width: 72, height: 72)
@@ -61,7 +64,7 @@ struct GroupExitDialog: View {
                 .padding(.top, 8)
 
                 Button(action: onLeave) {
-                    Text(closeRoomForAll == nil ? "بطلع" : "بطلع بس، والباقين يكملون")
+                    Text(leaveTitle ?? (closeRoomForAll == nil ? "بطلع" : "بطلع بس، والباقين يكملون"))
                         .font(GroupTheme.body.weight(.semibold))
                         .foregroundStyle(GroupTheme.highlight)
                         .frame(maxWidth: .infinity)

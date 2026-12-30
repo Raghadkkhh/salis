@@ -20,7 +20,7 @@ nonisolated final class GroupVoice: @unchecked Sendable {
     /// First byte of a voice packet. Game messages are JSON and start with "{".
     static let packetTag: UInt8 = 0x01
     /// 320 samples = 640 bytes (20 ms at 16 kHz), under Game Center's limit for unreliable data.
-    static let samplesPerPacket = 320
+    static let samplesPerPacket = 640   // at most 40 ms (1280 bytes) per piece (a mic piece is ~21 ms)
 
     /// A fresh engine for every room, dropped on leave (detaching nodes one by one can crash).
     private var engine: AVAudioEngine?
@@ -38,10 +38,10 @@ nonisolated final class GroupVoice: @unchecked Sendable {
     private let queueLock = NSLock()
     /// Wait for this many pieces (5 × 20 ms = 100 ms) before playing someone, and again
     /// whenever their voice runs out, so a late piece doesn't cut the sound. Fewer = less delay.
-    private let startAfter = 5
+    private let startAfter = 6   // each mic piece is about 21 ms: ~130 ms collected before playing
     /// More waiting than this (15 × 20 ms = 300 ms) and new pieces are dropped, so the voice
     /// never falls further and further behind (the delay heard at home).
-    private let maxQueued = 15
+    private let maxQueued = 16   // ~340 ms behind: skip pieces to catch up
     /// Others' voices are played this many times louder (call mode plays quietly).
     private let loudness: Float = 2.5
     /// The boost used for each person's voice right now (see `receive`).
@@ -196,7 +196,11 @@ nonisolated final class GroupVoice: @unchecked Sendable {
         let session = AVAudioSession.sharedInstance()
         let headphones: Set<AVAudioSession.Port> = [.headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .airPlay, .carAudio, .usbAudio]
         let set = {
-            guard !session.currentRoute.outputs.contains(where: { headphones.contains($0.portType) }) else { return }
+            let outputs = session.currentRoute.outputs
+            guard !outputs.contains(where: { headphones.contains($0.portType) }) else { return }
+            // Already on the loud speaker: don't set it again. Each change stops the engine for a
+            // moment, and a voice arriving right then crashed the app (seen in Xcode).
+            guard !outputs.contains(where: { $0.portType == .builtInSpeaker }) else { return }
             try? session.overrideOutputAudioPort(.speaker)
         }
         set()
@@ -216,7 +220,8 @@ nonisolated final class GroupVoice: @unchecked Sendable {
             self.lock.lock(); let current = self.engine, running = self.isRunning; self.lock.unlock()
             guard running, current === engine, self.tapCount == before else { return }   // sound is coming
             print("🎙️ GroupVoice: mic silent, starting the engine again")
-            engine.stop()
+            // Under the lock: a voice arriving now must not play on an engine that is stopping
+            self.lock.lock(); engine.stop(); self.lock.unlock()
             self.restart(engine)
             self.checkMic(engine, tries: tries - 1)
         }
@@ -243,6 +248,7 @@ nonisolated final class GroupVoice: @unchecked Sendable {
         guard running, current === stopped, !stopped.isRunning, restarts < 20 else { return }
         restarts += 1
         do {
+            lock.lock(); defer { lock.unlock() }   // no voice plays while the engine starts again
             try stopped.start()
             _ = nodes   // they start again on their next voice
             listen(to: stopped)
@@ -289,7 +295,7 @@ nonisolated final class GroupVoice: @unchecked Sendable {
         // It waits a little after they stop, until their last words finish playing here.
         if othersTalking() { return }
         if level > talkLevel / 2 { lastSpoke = Date() }
-        guard Date().timeIntervalSince(lastSpoke) < 0.5 else { return }
+        guard Date().timeIntervalSince(lastSpoke) < 0.8 else { return }   // short pauses between words keep going
 
         // Small packets: Game Center drops unreliable data over about 1000 bytes when the phones
         // are on different networks (one at home, one on 5G), so a big packet never arrives.
@@ -299,7 +305,9 @@ nonisolated final class GroupVoice: @unchecked Sendable {
             let count = min(Self.samplesPerPacket, total - start)
             var packet = Data([Self.packetTag])
             packet.append(UnsafeBufferPointer(start: samples + start, count: count))
-                do { try match.sendData(toAllPlayers: packet, with: .unreliable) }
+                // Reliable: no piece is lost on a weak network (with unreliable, lost pieces made the
+                // voice come word by word). A little more delay, but the sentence arrives whole.
+                do { try match.sendData(toAllPlayers: packet, with: .reliable) }
             catch { if sentCount % 100 == 1 { print("🎙️ GroupVoice: send failed \(error.localizedDescription)") } }
             start += count
         }

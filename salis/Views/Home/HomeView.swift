@@ -45,6 +45,7 @@ struct HomeView: View {
             onDismiss: { viewModel.refreshWeek() }
         ) {
             soloGameView
+                .iPadColumn()                  // full screen covers aren't inside the root column
                 .preferredColorScheme(.dark)
                 .buttonStyle(GroupTapStyle())   // light tap on every button
         }
