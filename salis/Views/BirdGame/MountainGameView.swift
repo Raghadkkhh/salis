@@ -6,6 +6,7 @@
 //
 import SwiftUI
 import AVKit
+import Combine
 
 // Reference: supplied 8-A, 8-A2, 8-B, 8-C, 8-D; nominal artboard 393 × 852.
 // Apple acoustic gate unchanged. Word bank is presentation content; star flight observes completed only.
@@ -920,6 +921,11 @@ struct MountainTutorialScreen: View {
 
     @State private var isPlaying = false
     @State private var playbackError: String?
+    @State private var hintShake = 0
+    @State private var hintBuzz = 0
+    @State private var watchedSeconds = 0
+    @AppStorage("salisMountainTutorialWatchedDayOnce") private var watchedOnce = false
+    private var canStart: Bool { watchedOnce || player == nil }
 
     var body: some View {
         ZStack {
@@ -954,10 +960,26 @@ struct MountainTutorialScreen: View {
                             .frame(height: SalisSize.primaryButtonHeight)
                             .background(Color("Yellow500"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
                     }
+                    .disabled(!canStart)
+                    .opacity(canStart ? 1 : 0.4)
                 }
             }
             .padding(.horizontal, SalisSpacing.screenMargin)
             .padding(.vertical, SalisSpacing.md)
+        }
+        .sensoryFeedback(.impact(weight: .medium), trigger: hintBuzz)
+        .task {
+            guard showsStartButton else { return }
+            try? await Task.sleep(for: .seconds(2))
+            // أول استخدام فقط: يكرر التنبيه لين يشغّل المقطع
+            // بعدها: اهتزاز واحد بس
+            repeat {
+                guard !Task.isCancelled, !isPlaying else { return }
+                hintBuzz += 1
+                hintShake += 1
+                if canStart { return }
+                try? await Task.sleep(for: .seconds(3))
+            } while !Task.isCancelled && !canStart
         }
         .onDisappear { player?.pause() }
     }
@@ -1007,13 +1029,25 @@ struct MountainTutorialScreen: View {
                         }
                         .accessibilityLabel("تشغيل الفيديو")
                     }
+                    if showsStartButton && !isPlaying {
+                        TutorialHintPill(shake: hintShake)
+                            .offset(y: -70)
+                    }
                 }
                 .onReceive(player.publisher(for: \.timeControlStatus)) { status in
                     isPlaying = status != .paused
                 }
+                .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+                    // يفتح الزر بعد ٢٠ ثانية مشاهدة فعلية
+                    if player.timeControlStatus == .playing {
+                        watchedSeconds += 1
+                        if watchedSeconds >= 20 { watchedOnce = true }
+                    }
+                }
                 .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { _ in
                     player.seek(to: .zero)
                     isPlaying = false
+                    watchedOnce = true
                 }
             } else {
                 placeholder

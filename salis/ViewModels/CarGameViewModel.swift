@@ -50,9 +50,14 @@ final class CarGameViewModel {
     var points = 0
     private(set) var rewardTick = 0
     private(set) var speakNudge = 0
+    private(set) var stalledWord: String?
+    @ObservationIgnored private var stallTime = 0.0
+    @ObservationIgnored private var stallTravelled: CGFloat = -1
     @ObservationIgnored private var talkedAtBump = 0.0
     @ObservationIgnored private var idleAtBump = 0.0
     @ObservationIgnored private var arrivedAt = Date.distantPast
+    @ObservationIgnored private var breathHeld = 0.0
+    @ObservationIgnored private var breathGapAtBump = 0.0
     @ObservationIgnored private var muteUntil = Date.distantPast
     @ObservationIgnored private var lastNudge = Date.distantPast
     private(set) var rewardCount = 0
@@ -218,7 +223,7 @@ final class CarGameViewModel {
     private func apply(_ event: OnsetEvent) {
         switch event {
         case .breathCompleted:
-            if state == .atBump { passBump() }
+            break
         case .voiceOnset(let info):
             if awaitingOnset { evaluate(info) }
         case .voiceEnded(let seconds):
@@ -308,13 +313,18 @@ final class CarGameViewModel {
         let breathing = detector.soundClass == .breath || debugBreath
         isMoving = moving
 
+        if state != .driving {
+            stalledWord = nil
+            stallTime = 0
+            stallTravelled = -1
+        }
+
         switch state {
         case .calibrating:
             if countdownLeft > 0 { countdownLeft = max(0, countdownLeft - dt) }
             if !detector.isCalibrating && countdownLeft <= 0 {
                 state = .driving
                 hint = nil
-                nudge()
                 beginRecording(index: sentenceIndex)
             }
 
@@ -322,6 +332,17 @@ final class CarGameViewModel {
             if recognitionOn {
                 if hint == nil, !awaitingOnset, let wi = currentWordIndex {
                     hint = "قل: «\(words[wi])»"
+                }
+                if travelled != stallTravelled {
+                    stallTravelled = travelled
+                    stallTime = 0
+                    stalledWord = nil
+                } else if let wi = currentWordIndex {
+                    stallTime += dt
+                    if stallTime >= 5 {
+                        stalledWord = words[wi]
+                        if Date.now.timeIntervalSince(lastNudge) > 2.0 { nudge() }
+                    }
                 }
             } else {
                 if moving {
@@ -335,12 +356,14 @@ final class CarGameViewModel {
                 travelled = bumps[nextBump]
                 state = .atBump
                 arrivedAt = .now
+                breathHeld = 0
+                breathGapAtBump = 0
                 idleAtBump = 0
                 talkedAtBump = 0
                 breathProgress = 0
                 debugBreathTime = 0
                 consumed = lastTokens.count
-                hint = nextBump == 0 ? "خذ نفَس قبل ما تبدأ الجملة 🌬️" : "مطب! خذ نفَس هادي 🌬️"
+                hint = nextBump == 0 ? "خذ شهيق، ثم زفير هادي مسموع قبل ما تبدأ الجملة 🌬️" : "مطب! شهيق، ثم زفير هادي مسموع 🌬️"
             } else if travelled >= total {
                 travelled = total
                 completeSentence()
@@ -354,11 +377,21 @@ final class CarGameViewModel {
                 debugBreathTime = 0
             }
 
-            let run = max(detector.breathRunSeconds, debugBreathTime)
+            // لازم زفير حقيقي يبدأ ويكمل وهو واقف عند المطب
+            if breathing {
+                breathHeld += dt
+                breathGapAtBump = 0
+            } else {
+                breathGapAtBump += dt
+                if breathGapAtBump > 0.2 { breathHeld = 0 }
+            }
+            if breathHeld >= detector.tuning.minBreathSeconds { passBump(); return }
+
+            let run = max(breathHeld, debugBreathTime)
             breathProgress = min(run / detector.tuning.minBreathSeconds, 1)
 
             if talking && !breathing {
-                hint = "هذا كلام مو نفَس، اسكت وخذ نفَس 🌬️"
+                hint = "هذا كلام مو زفير، اسكت وخذ شهيق ثم زفير 🌬️"
                 idleAtBump = 0
                 if Date.now.timeIntervalSince(arrivedAt) > 1.2 {
                     talkedAtBump += dt
@@ -369,10 +402,10 @@ final class CarGameViewModel {
             } else if breathing {
                 talkedAtBump = 0
                 idleAtBump = 0
-                hint = "حلو، كمّل النفَس 🌬️"
+                hint = "حلو، كمّل الزفير 🌬️"
             } else {
                 talkedAtBump = 0
-                hint = "خذ نفَس هادي، يكفي أنه ينسمع"
+                hint = "ازفر زفير هادي، يكفي أنه ينسمع"
                 idleAtBump += dt
                 if idleAtBump >= 6 {
                     nudge()
