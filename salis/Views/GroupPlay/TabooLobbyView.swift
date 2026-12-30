@@ -166,7 +166,9 @@ struct TabooLobbyView: View {
             // Whoever joins takes its place and it moves on; at 6 it goes away.
             LazyVGrid(columns: columns, spacing: GroupTheme.gutter) {
                 ForEach(everyone) { player in
-                    PlayerSlot(player: player, isSpeaking: speakingIDs.contains(player.id))
+                    PlayerSlot(player: player, isSpeaking: speakingIDs.contains(player.id),
+                               isMuted: !samplesJoin && !player.isMe
+                                   && GameCenterSession.shared.mutedIDs.contains(player.id))
                         .transition(.scale(scale: 0.8).combined(with: .opacity))
                 }
                 if everyone.count < maxPlayers {
@@ -215,7 +217,7 @@ struct TabooLobbyView: View {
                     ProgressView()
                         .tint(GroupTheme.textHint)
                 }
-                Text(nobodyFound ? "ما لقينا أحد بهالرقم، الرقم صحيح؟" : "ننتظر صاحب الغرفة يبدأ")
+                Text(waitingText)
                     .font(GroupTheme.body)
                     .foregroundStyle(GroupTheme.textHint)
             }
@@ -223,6 +225,13 @@ struct TabooLobbyView: View {
             .frame(height: GroupTheme.mainButtonHeight)
             .background(GroupTheme.card2, in: .rect(cornerRadius: GroupTheme.radiusButton))
         }
+    }
+
+    /// Joining takes Game Center a few seconds (Apple's servers), so the player knows it isn't stuck.
+    private var waitingText: String {
+        if nobodyFound { return "ما لقينا أحد بهالرقم، الرقم صحيح؟" }
+        if !samplesJoin && everyone.count < 2 { return "ندخلك الغرفة… ممكن تاخذ ثواني" }
+        return "ننتظر صاحب الغرفة يبدأ"
     }
 
     /// The game needs at least 2 people: alone, "انطلق" is faded and does nothing.
@@ -249,6 +258,7 @@ struct TabooLobbyView: View {
 private struct PlayerSlot: View {
     let player: LobbyPlayer
     var isSpeaking = false
+    var isMuted = false   // mic off: a small mark on their picture (not on mine)
 
     var body: some View {
         VStack(spacing: 10) {
@@ -264,6 +274,9 @@ private struct PlayerSlot: View {
                         .background(GroupTheme.card, in: Circle())
                         .offset(x: -8, y: 6)
                 }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if isMuted { MicOffBadge().offset(x: 4, y: 4) }
             }
             .environment(\.layoutDirection, .leftToRight) // keep the badge on the left, as in the design
             Text(player.isMe ? "\(player.name) (أنت)" : player.name)
@@ -284,7 +297,7 @@ private struct PlayerSlot: View {
         )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(player.isHost ? "\(player.name)، صاحب الغرفة" : player.name)
-        .accessibilityValue(isSpeaking ? "يتكلم" : "")
+        .accessibilityValue(isMuted ? "المايك مقفل" : (isSpeaking ? "يتكلم" : ""))
     }
 }
 

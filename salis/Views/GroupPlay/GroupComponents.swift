@@ -88,6 +88,36 @@ struct CardsIllustration: View {
     }
 }
 
+/// Shows when the connection is weak (mine, or someone else's) and goes away when it's back.
+struct WeakConnectionBanner: View {
+    var session = GameCenterSession.shared
+
+    private var text: String? {
+        if session.connectionWeak { return "الاتصال ضعيف… نحاول نرجّعك" }
+        let names = session.players.filter { session.weakIDs.contains($0.id) }.map(\.name)
+        guard let first = names.first else { return nil }
+        return names.count == 1 ? "اتصال \(first) ضعيف" : "اتصال بعض اللاعبين ضعيف"
+    }
+
+    var body: some View {
+        if let text {
+            HStack(spacing: 8) {
+                Image(systemName: "wifi.exclamationmark")
+                    .font(.system(size: 13, weight: .semibold))
+                    .accessibilityHidden(true)
+                Text(text)
+                    .font(GroupTheme.caption.weight(.semibold))
+            }
+            .foregroundStyle(GroupTheme.background)
+            .padding(.horizontal, 16)
+            .frame(height: 36)
+            .background(GroupTheme.highlight, in: Capsule())
+            .transition(.move(edge: .top).combined(with: .opacity))
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
 /// Small mic-slash circle on the picture of someone whose mic is off.
 struct MicOffBadge: View {
     var body: some View {

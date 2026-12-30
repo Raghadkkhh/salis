@@ -919,6 +919,12 @@ struct CarFeedbackView: View {
     private var topArea: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
+                // "تخطّى" first (on the right in Arabic), the game's name on the left
+                Button("تخطّى", action: onDone)
+                    .font(SalisFont.secondary)
+                    .foregroundStyle(Color("Indigo50"))
+                    .frame(minHeight: SalisSize.minTouchTarget)
+                Spacer()
                 Text("طريق الجُمل")
                     .font(SalisFont.secondary)
                     .foregroundStyle(Color("Indigo50"))
@@ -929,11 +935,6 @@ struct CarFeedbackView: View {
                         RoundedRectangle(cornerRadius: SalisRadius.button)
                             .stroke(Color("Indigo500"), lineWidth: SalisBorder.regular)
                     )
-                Spacer()
-                Button("تخطّى", action: onDone)
-                    .font(SalisFont.secondary)
-                    .foregroundStyle(Color("Indigo50"))
-                    .frame(minHeight: SalisSize.minTouchTarget)
             }
             Text("كيف كانت التجربة؟")
                 .font(SalisFont.title)
@@ -950,7 +951,7 @@ struct CarFeedbackView: View {
         VStack(spacing: SalisSpacing.md) {
             ScrollView {
                 VStack(spacing: SalisSpacing.md) {
-                    compareCard
+                    if !triedSentences.isEmpty { compareCard }   // nothing recorded: no empty card
                     feelingCard
                 }
             }
@@ -978,11 +979,26 @@ struct CarFeedbackView: View {
     private var compareCard: some View {
         card(title: "قارن تسجيلك بالنموذج", subtitle: "استمع للنموذج ثم لصوتك") {
             VStack(spacing: SalisSpacing.lg) {
-                ForEach(Array(sentences.enumerated()), id: \.element.id) { index, item in
-                    sentenceBlock(index: index, item: item)
+                ForEach(triedSentences) { entry in
+                    sentenceBlock(index: entry.index, item: entry.item)
                 }
             }
         }
+    }
+
+    /// Only the sentences the player reached and recorded (with their place in the game,
+    /// so "الجملة الثانية" stays the second one even if the first was skipped).
+    private var triedSentences: [TriedSentence] {
+        sentences.enumerated().compactMap { index, item in
+            guard let url = userRecordings[item.id], FileManager.default.fileExists(atPath: url.path) else { return nil }
+            return TriedSentence(index: index, item: item)
+        }
+    }
+
+    private struct TriedSentence: Identifiable {
+        let index: Int
+        let item: GameSentence
+        var id: String { item.id }
     }
 
     private static func ordinal(_ index: Int) -> String {

@@ -198,7 +198,8 @@ struct TabooOthersTurnView: View {
     }
 
     private func isMuted(_ player: LobbyPlayer) -> Bool {
-        player.isMe ? !isMicOn : mutedIDs.contains(player.id)
+        // Only on the others: my own mic shows on my big mic button.
+        !player.isMe && mutedIDs.contains(player.id)
     }
 
     // MARK: Face-down card (the word is hidden from me)

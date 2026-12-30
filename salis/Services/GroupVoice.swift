@@ -36,9 +36,12 @@ nonisolated final class GroupVoice: @unchecked Sendable {
     /// a piece's "done" handler from its audio thread, sometimes while `lock` is held.
     private var queued: [ObjectIdentifier: Int] = [:]
     private let queueLock = NSLock()
-    /// Wait for this many pieces (4 × 20 ms = 80 ms) before playing someone, and again
+    /// Wait for this many pieces (5 × 20 ms = 100 ms) before playing someone, and again
     /// whenever their voice runs out, so a late piece doesn't cut the sound. Fewer = less delay.
-    private let startAfter = 4
+    private let startAfter = 5
+    /// More waiting than this (15 × 20 ms = 300 ms) and new pieces are dropped, so the voice
+    /// never falls further and further behind (the delay heard at home).
+    private let maxQueued = 15
     /// Others' voices are played this many times louder (call mode plays quietly).
     private let loudness: Float = 2.5
     /// The boost used for each person's voice right now (see `receive`).
@@ -57,6 +60,9 @@ nonisolated final class GroupVoice: @unchecked Sendable {
     static let meKey = "me"
     /// Louder than this (0...1) counts as talking.
     private let talkLevel: Float = 0.03
+    /// When a voice piece last came in from anyone. Phones send only while someone talks,
+    /// so any piece means someone is talking (even quietly, below `talkLevel`).
+    private var lastHeard = Date.distantPast
 
     /// Who talked in the last half second.
     func speakingPlayers() -> [String] {
@@ -69,7 +75,7 @@ nonisolated final class GroupVoice: @unchecked Sendable {
     private func othersTalking() -> Bool {
         lock.lock(); defer { lock.unlock() }
         let now = Date()
-        return lastLoud.contains { $0.key != Self.meKey && now.timeIntervalSince($0.value) < 0.3 }
+        return now.timeIntervalSince(lastHeard) < 0.6
     }
 
     private func noteLevel(_ level: Float, for key: String) {
@@ -278,11 +284,12 @@ nonisolated final class GroupVoice: @unchecked Sendable {
         noteLevel(level, for: Self.meKey)
         // Silence is not sent (less data on the network = less cutting). Keep sending for
         // half a second after the last word so the ends of words are not cut.
+        // One talks at a time (like a walkie-talkie): while someone else is heard, my mic only
+        // picks up their voice from my speaker, so nothing is sent (no echo, tested at home).
+        // It waits a little after they stop, until their last words finish playing here.
+        if othersTalking() { return }
         if level > talkLevel / 2 { lastSpoke = Date() }
         guard Date().timeIntervalSince(lastSpoke) < 0.5 else { return }
-        // Someone else is talking: what my mic hears is mostly their voice from my speaker.
-        // Don't send it back (echo), unless I talk clearly louder than that.
-        if othersTalking(), level < talkLevel * 4 { return }
 
         // Small packets: Game Center drops unreliable data over about 1000 bytes when the phones
         // are on different networks (one at home, one on 5G), so a big packet never arrives.
@@ -324,13 +331,14 @@ nonisolated final class GroupVoice: @unchecked Sendable {
         queueLock.lock()
         var gain = gains[playerID, default: loudness]
         // Change the boost only while someone talks (not on the quiet between words).
-        if rms > 0.008 { gain += (min(25, 0.3 / rms) - gain) * 0.2 }
+        if rms > 0.006 { gain += (min(25, 0.35 / rms) - gain) * 0.25 }
         gains[playerID] = gain
         queueLock.unlock()
         // Soft limit: loud parts are rounded off instead of cracking.
         for i in 0..<count { out[i] = tanh(raw16[i] * gain) }
         if gotCount % 100 == 1 { print("🎙️ GroupVoice: voice level \(rms), boost ×\(gain), sound goes to \(AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portName))") }
         noteLevel((sum / Float(count)).squareRoot(), for: playerID)
+        lock.lock(); lastHeard = Date(); lock.unlock()
         // All under the lock, so leaving the room can't pull the engine away mid-way
         lock.lock(); defer { lock.unlock() }
         guard isRunning, let engine else { return }
@@ -349,6 +357,7 @@ nonisolated final class GroupVoice: @unchecked Sendable {
         let key = ObjectIdentifier(node)
         queueLock.lock(); let waiting = queued[key, default: 0]; queueLock.unlock()
         guard engine.isRunning else { return }   // stopped for a moment: skip, it restarts itself
+        if waiting >= maxQueued { return }   // too far behind: skip this piece to catch up
         if waiting == 0, node.isPlaying { node.pause() }   // ran out: collect a little first
         queueLock.lock(); queued[key, default: 0] += 1; let now = queued[key]!; queueLock.unlock()
         node.scheduleBuffer(buffer) { [weak self] in

@@ -164,6 +164,13 @@ struct TabooFlowView: View {
                 .transition(.opacity)
             }
         }
+        // Weak connection: a note at the top until it's back (every screen of the game)
+        .overlay(alignment: .top) {
+            WeakConnectionBanner()
+                .padding(.top, 64)
+                .animation(.easeInOut(duration: 0.3), value: session.connectionWeak)
+                .animation(.easeInOut(duration: 0.3), value: session.weakIDs)
+        }
         // Every button in the game gives a light tap (haptics team rule).
         // Choices (ratings, who goes next) use .plain + their own .selection instead.
         .buttonStyle(GroupTapStyle())

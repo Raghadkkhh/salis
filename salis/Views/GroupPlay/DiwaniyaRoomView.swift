@@ -101,6 +101,15 @@ struct DiwaniyaRoomView: View {
                 .zIndex(1)
             }
         }
+        // Weak connection: a note at the top until it's back
+        .overlay(alignment: .top) {
+            if online {
+                WeakConnectionBanner()
+                    .padding(.top, 64)
+                    .animation(.easeInOut(duration: 0.3), value: session.connectionWeak)
+                    .animation(.easeInOut(duration: 0.3), value: session.weakIDs)
+            }
+        }
         .onAppear(perform: setUp)
         .onChange(of: isMicOn) { _, on in
             guard let me else { return }
@@ -279,7 +288,7 @@ struct DiwaniyaRoomView: View {
             ProgressView()
                 .controlSize(.small)
                 .tint(GroupTheme.textSecondary)
-            Text("ننتظر أحد يدخل الديوانية…")
+            Text("ننتظر أحد يدخل… ممكن ياخذ ثواني")
                 .font(GroupTheme.caption.weight(.semibold))
                 .foregroundStyle(GroupTheme.textSecondary)
         }

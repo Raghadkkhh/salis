@@ -89,7 +89,7 @@ struct TabooGameView: View {
                         if online { session.send(.turnEnd) }
                         endTurn()
                     },
-                    mutedIDs: mutedIDs
+                    mutedIDs: online ? session.mutedIDs : mutedIDs   // who has the mic off, live
                 )
                 .id(turnNumber)
                 .transition(.opacity)
@@ -102,7 +102,7 @@ struct TabooGameView: View {
                     totalSeconds: totalSeconds,
                     onExit: finish,
                     onTimeUp: endTurn,
-                    mutedIDs: mutedIDs
+                    mutedIDs: online ? session.mutedIDs : mutedIDs   // who has the mic off, live
                 )
                 .id(turnNumber)
                 .transition(.opacity)
@@ -140,6 +140,54 @@ struct TabooGameView: View {
             }
         }
         .onDisappear { if online { session.onGameMessage = nil } }
+        // Someone left the room in the middle of the game: take them out of it
+        .onChange(of: session.players.map(\.id)) { _, inRoom in
+            if online { removeLeavers(stillHere: Set(inRoom)) }
+        }
+    }
+
+    // MARK: Someone left
+
+    /// Players who left the room leave the game too: their picture goes, and if it was their
+    /// turn, the next turn starts (before, the game stayed on them and waited forever).
+    private func removeLeavers(stillHere: Set<UUID>) {
+        let leavers = players.filter { !$0.isMe && !stillHere.contains($0.id) }
+        guard !leavers.isEmpty, !didFinish else { return }
+        let explainer = players.indices.contains(turnIndex) ? players[turnIndex].id : nil
+        let playedIDs = Set(played.compactMap { players.indices.contains($0) ? players[$0].id : nil })
+        let explainerLeft = leavers.contains { $0.id == explainer }
+
+        withAnimation(.easeOut(duration: 0.25)) {
+            players.removeAll { p in leavers.contains { $0.id == p.id } }
+            played = Set(players.indices.filter { playedIDs.contains(players[$0].id) })
+            if let explainer, let index = players.firstIndex(where: { $0.id == explainer }) {
+                turnIndex = index
+            } else {
+                turnIndex = min(turnIndex, max(players.count - 1, 0))
+            }
+            if let h = handoff, leavers.contains(where: { $0.id == h.id }) { handoff = nil }
+        }
+
+        // Only me left: the game can't go on
+        if players.count < 2 {
+            withAnimation(.easeOut(duration: 0.25)) { breakAfter = nil; showGameOver = true }
+            return
+        }
+        // The one explaining left: their turn ends now and the next one starts
+        if explainerLeft, !turnEnded, breakAfter == nil, !showGameOver {
+            turnEnded = true
+            // Everyone still here already explained: the game is over (on every phone)
+            if played.count >= players.count {
+                withAnimation(.easeOut(duration: 0.25)) { showGameOver = true }
+                return
+            }
+            if !online || session.isHost {
+                Task {
+                    try? await Task.sleep(for: .seconds(1))
+                    startNextTurn()
+                }
+            }
+        }
     }
 
     // MARK: Online (Game Center)
@@ -279,15 +327,23 @@ struct TabooGameView: View {
 
     /// Shows "دورك!" / "الدور على …", then starts that player's turn.
     private func beginTurn(_ index: Int) {
+        guard players.indices.contains(index) else { return }
         guard handoff == nil || handoff?.id != players[index].id else { return }   // already starting
+        let next = players[index]
         withAnimation(.easeOut(duration: 0.25)) {
             breakAfter = nil
-            handoff = players[index]
+            handoff = next
         }
         // Show "دورك!" / "الدور على …" for 2 seconds, then start the new turn
         // (so the popup doesn't eat the new explainer's time).
         Task {
             try? await Task.sleep(for: .seconds(2))
+            // They may have left during the 2 seconds: then the host picks someone else
+            guard let index = players.firstIndex(where: { $0.id == next.id }) else {
+                handoff = nil
+                if !online || session.isHost { startNextTurn() }
+                return
+            }
             deck = CloudContent.tabooWords.shuffled()
             withAnimation(.easeInOut(duration: 0.4)) {
                 turnWords = 0

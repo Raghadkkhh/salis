@@ -1302,7 +1302,8 @@ struct MountainFeedbackScreen: View {
         VStack(spacing: SalisSpacing.md) {
             ScrollView {
                 VStack(spacing: SalisSpacing.md) {
-                    compareCard
+                    // Only when the player reached the word and recorded it (or it's still being saved)
+                    if hasRecording || recordingPending { compareCard }
                     feelingCard
                 }
             }
@@ -1325,6 +1326,10 @@ struct MountainFeedbackScreen: View {
                                                   topTrailingRadius: SalisRadius.sheet))
                 .ignoresSafeArea(edges: .bottom)
         )
+    }
+
+    private var hasRecording: Bool {
+        userRecording.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
     }
 
     private var compareCard: some View {
