@@ -15,6 +15,9 @@ struct ProfileView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @State private var savedGoals = ProfileGoals.load()
+    @State private var goalsEditor: OnboardingViewModel?
+
     init(viewModel: ProfileViewModel = ProfileViewModel()) {
         _viewModel = State(initialValue: viewModel)
     }
@@ -60,8 +63,16 @@ struct ProfileView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
-        .onAppear { viewModel.refresh() }
+        .onAppear {
+            viewModel.refresh()
+            savedGoals = ProfileGoals.load()
+        }
         .environment(\.layoutDirection, .rightToLeft)
+        .fullScreenCover(item: $goalsEditor, onDismiss: { savedGoals = ProfileGoals.load() }) { editor in
+            GoalsView(viewModel: editor)
+                .environment(\.layoutDirection, .rightToLeft)
+                .preferredColorScheme(.dark)
+        }
 
     }
 
@@ -87,6 +98,8 @@ struct ProfileView: View {
             SocialSection(sessionsCount: viewModel.progress.groupSessionsCount,
                           averageBenefit: viewModel.progress.groupAverageBenefit,
                           averageConfidence: viewModel.progress.groupAverageConfidence)
+            sectionGap
+            MyGoalsSection(saved: savedGoals, onEdit: startEditingGoals)
         }
         .padding(.horizontal, SalisSpacing.screenMargin)
         .padding(.bottom, SalisSpacing.xxxl)
@@ -103,6 +116,12 @@ struct ProfileView: View {
                 .foregroundStyle(SalisColors.indigo200)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func startEditingGoals() {
+        let editor = OnboardingViewModel(onFinish: { _ in goalsEditor = nil })
+        editor.loadForEditing(goals: savedGoals.goals, other: savedGoals.other)
+        goalsEditor = editor
     }
 
     private var sectionGap: some View {

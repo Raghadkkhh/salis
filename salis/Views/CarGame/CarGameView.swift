@@ -29,7 +29,8 @@ struct CarGameView: View {
                 nextBump: viewModel.nextBump,
                 atBump: viewModel.state == .atBump,
                 breath: (viewModel.liveDB - viewModel.floorDB) / 30,
-                nudge: viewModel.speakNudge
+                nudge: viewModel.speakNudge,
+                stalledWord: viewModel.stalledWord
             )
             .ignoresSafeArea()
 
@@ -38,9 +39,6 @@ struct CarGameView: View {
                     .zIndex(1)
                 sentenceCard
                 Spacer()
-                if let word = viewModel.stalledWord {
-                    stalledPill(word)
-                }
                 statusCard
             }
             .padding(.horizontal, SalisSpacing.screenMargin)
@@ -234,27 +232,6 @@ struct CarGameView: View {
             }
         }
         return result
-    }
-
-    private func stalledPill(_ word: String) -> some View {
-        Text("قل: «\(word)»")
-            .font(SalisFont.secondary.weight(.bold))
-            .foregroundStyle(Color("Navy800"))
-            .padding(.horizontal, SalisSpacing.md)
-            .padding(.vertical, SalisSpacing.xs)
-            .background(Color("Yellow500"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
-            .fixedSize()
-            .keyframeAnimator(initialValue: CGFloat(0), trigger: viewModel.speakNudge) { content, x in
-                content.offset(x: x)
-            } keyframes: { _ in
-                KeyframeTrack {
-                    LinearKeyframe(12, duration: 0.05)
-                    LinearKeyframe(-12, duration: 0.1)
-                    LinearKeyframe(8, duration: 0.1)
-                    LinearKeyframe(-8, duration: 0.1)
-                    LinearKeyframe(0, duration: 0.05)
-                }
-            }
     }
 
     private var statusCard: some View {
@@ -505,6 +482,7 @@ private struct PlayRoadView: View {
     let atBump: Bool
     let breath: Double
     let nudge: Int
+    var stalledWord: String? = nil
 
     private let focal: CGFloat = 260
     private let noseOffset: CGFloat = 50
@@ -574,10 +552,22 @@ private struct PlayRoadView: View {
                 CarShape()
                     .frame(width: w * 0.26, height: w * 0.23)
                     .position(x: cx, y: carY)
+
+                if let word = stalledWord {
+                    StalledWordPill(word: word, nudge: nudge)
+                        .position(x: cx, y: tagY(horizon: horizon, carY: carY))
+                        .transition(.scale.combined(with: .opacity))
+                }
             }
         }
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityHidden(true)
+    }
+
+    /// نفس مكان لوحة «شهيق ثم زفير» عند المطب: فوق خط المطب اللي عند مقدمة السيارة
+    private func tagY(horizon: CGFloat, carY: CGFloat) -> CGFloat {
+        let s = scale(noseOffset)
+        return screenY(s, horizon, carY) - (18 * s / 2) - 28
     }
 
     private func wave(color: Color, top: CGFloat, w: CGFloat, h: CGFloat) -> some View {
@@ -585,6 +575,33 @@ private struct PlayRoadView: View {
             .fill(color)
             .frame(width: w, height: h - top)
             .position(x: w / 2, y: top + (h - top) / 2)
+    }
+}
+
+/// الكلمة اللي وقف عندها: لوحة صفراء بنفس شكل ومكان لوحة «شهيق ثم زفير»، وتهتز مع الاهتزاز
+private struct StalledWordPill: View {
+    let word: String
+    let nudge: Int
+
+    var body: some View {
+        Text(verbatim: word)
+            .font(SalisFont.secondary.weight(.bold))
+            .foregroundStyle(Color("Navy800"))
+            .padding(.horizontal, SalisSpacing.sm)
+            .padding(.vertical, SalisSpacing.xs)
+            .background(Color("Yellow500"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
+            .fixedSize()
+            .keyframeAnimator(initialValue: CGFloat(0), trigger: nudge) { content, x in
+                content.offset(x: x)
+            } keyframes: { _ in
+                KeyframeTrack {
+                    LinearKeyframe(12, duration: 0.05)
+                    LinearKeyframe(-12, duration: 0.1)
+                    LinearKeyframe(8, duration: 0.1)
+                    LinearKeyframe(-8, duration: 0.1)
+                    LinearKeyframe(0, duration: 0.05)
+                }
+            }
     }
 }
 

@@ -127,7 +127,7 @@ final class CarGameViewModel {
             }
             state = .calibrating
             countdownLeft = 3
-            hint = "خلّك هادي لحظة… نقيس هدوء المكان"
+            hint = "ثواني… نقيس هدوء المكان"
             listenTask = Task { [weak self] in
                 for await frame in stream { self?.handle(frame) }
             }
