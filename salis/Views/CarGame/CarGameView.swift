@@ -584,7 +584,7 @@ private struct StalledWordPill: View {
     let nudge: Int
 
     var body: some View {
-        Text(verbatim: word)
+        Text("قل: \(word)")
             .font(SalisFont.secondary.weight(.bold))
             .foregroundStyle(Color("Navy800"))
             .padding(.horizontal, SalisSpacing.sm)
