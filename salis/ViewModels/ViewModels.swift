@@ -79,7 +79,7 @@ final class OnboardingViewModel {
 
     private(set) var selectedGoals: Set<Goal> = []
 
-    /// خيار «هدف آخر» اللي يكتبه المستخدم بنفسه
+    /// خيار «هدف آخر» اللي يكتبه المستخدم
     static let maxOtherGoalLength = 60
     static let otherGoalKey = "salis.onboarding.otherGoal"
     private(set) var isOtherSelected = false
@@ -117,13 +117,12 @@ final class OnboardingViewModel {
         self.onFinish = onFinish
     }
 
+    /// The verses fade in and stay. The user moves on with the button.
     func prayerAppeared() {
         timer?.cancel()
         timer = Task { [weak self] in
             guard await OnboardingViewModel.pause(milliseconds: 300) else { return }
             self?.isVerseVisible = true
-            guard await OnboardingViewModel.pause(milliseconds: 6000) else { return }
-            self?.prayerTapped()
         }
     }
 
@@ -132,25 +131,47 @@ final class OnboardingViewModel {
         go(to: .beforeWeStart)
     }
 
+    /// Each verse stays this long (3 seconds) before the next one, in milliseconds.
+    private static let verseTime = 3000
+    /// The meaning appears shortly after its verse.
+    private static let meaningDelay = 600
+
     func cardsAppeared(showAllAtOnce: Bool) {
         if showAllAtOnce {
             showAllCards()
             return
         }
         guard visiblePhrases == 0 else { return }
-        let count = phrases.count
+        playVerses(startDelay: 300)
+    }
+
+    /// A tap shows only the next verse, then its 3 seconds start again.
+    func cardsTapped() {
+        visibleMeanings = visiblePhrases
+        guard visiblePhrases < phrases.count else { return }
+        playVerses(startDelay: 0)
+    }
+
+    private func playVerses(startDelay: Int) {
         timer?.cancel()
         timer = Task { [weak self] in
-            guard await OnboardingViewModel.pause(milliseconds: 500) else { return }
-            for index in 0..<count {
-                self?.visiblePhrases = index + 1
-                guard await OnboardingViewModel.pause(milliseconds: 600) else { return }
-                self?.visibleMeanings = index + 1
-                if index < count - 1 {
-                    guard await OnboardingViewModel.pause(milliseconds: 1000) else { return }
-                }
+            guard await OnboardingViewModel.pause(milliseconds: startDelay) else { return }
+            while self?.showNextVerse() == true {
+                guard await OnboardingViewModel.pause(milliseconds: OnboardingViewModel.meaningDelay) else { return }
+                self?.showCurrentMeaning()
+                guard await OnboardingViewModel.pause(milliseconds: OnboardingViewModel.verseTime - OnboardingViewModel.meaningDelay) else { return }
             }
         }
+    }
+
+    private func showNextVerse() -> Bool {
+        guard visiblePhrases < phrases.count else { return false }
+        visiblePhrases += 1
+        return true
+    }
+
+    private func showCurrentMeaning() {
+        visibleMeanings = visiblePhrases
     }
 
     func showAllCards() {
@@ -179,8 +200,33 @@ final class OnboardingViewModel {
         isOtherSelected.toggle()
     }
 
+    /// وضع التعديل من صفحة «حسابي»: يبدأ من الأهداف المحفوظة، و«متابعة» تحفظ وترجع
+    private(set) var isEditing = false
+
+    func loadForEditing(goals saved: [Goal], other: String) {
+        isEditing = true
+        selectedGoals = Set(saved)
+        isOtherSelected = !other.isEmpty
+        otherGoalText = other
+    }
+
+    private func saveEdits() {
+        let chosen = goals.filter { selectedGoals.contains($0) }
+        UserDefaults.standard.set(chosen.map { $0.rawValue }, forKey: "salis.onboarding.goals")
+        if hasOtherGoal {
+            UserDefaults.standard.set(trimmedOtherGoal, forKey: Self.otherGoalKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.otherGoalKey)
+        }
+        onFinish(chosen)
+    }
+
     func finishTapped() {
         guard canFinish else { return }
+        if isEditing {
+            saveEdits()
+            return
+        }
         go(to: .profile)
     }
 
@@ -213,3 +259,5 @@ final class OnboardingViewModel {
         }
     }
 }
+/// عشان نقدر نعرض صفحة الأهداف كـ fullScreenCover من صفحة «حسابي»
+extension OnboardingViewModel: Identifiable {}
