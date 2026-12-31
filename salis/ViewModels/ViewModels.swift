@@ -100,13 +100,12 @@ final class OnboardingViewModel {
         self.onFinish = onFinish
     }
 
+    /// The verses fade in and stay. The user moves on with the button.
     func prayerAppeared() {
         timer?.cancel()
         timer = Task { [weak self] in
             guard await OnboardingViewModel.pause(milliseconds: 300) else { return }
             self?.isVerseVisible = true
-            guard await OnboardingViewModel.pause(milliseconds: 6000) else { return }
-            self?.prayerTapped()
         }
     }
 
@@ -114,6 +113,10 @@ final class OnboardingViewModel {
         guard step == .prayer else { return }
         go(to: .beforeWeStart)
     }
+
+    /// How long each verse waits, in milliseconds. Bigger = slower.
+    private static let meaningDelay = 1200
+    private static let readingTime = 3000
 
     func cardsAppeared(showAllAtOnce: Bool) {
         if showAllAtOnce {
@@ -127,10 +130,10 @@ final class OnboardingViewModel {
             guard await OnboardingViewModel.pause(milliseconds: 500) else { return }
             for index in 0..<count {
                 self?.visiblePhrases = index + 1
-                guard await OnboardingViewModel.pause(milliseconds: 600) else { return }
+                guard await OnboardingViewModel.pause(milliseconds: OnboardingViewModel.meaningDelay) else { return }
                 self?.visibleMeanings = index + 1
                 if index < count - 1 {
-                    guard await OnboardingViewModel.pause(milliseconds: 1000) else { return }
+                    guard await OnboardingViewModel.pause(milliseconds: OnboardingViewModel.readingTime) else { return }
                 }
             }
         }

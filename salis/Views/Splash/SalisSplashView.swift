@@ -60,7 +60,7 @@ struct SalisSplashView: View {
 
                     // الكلام
                     texts(s: s, t: t)
-                        .offset(y: verticalShift * s)
+                        .offset(y: (verticalShift - 60) * s)
                 }
             }
         }

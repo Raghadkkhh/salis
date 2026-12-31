@@ -196,8 +196,8 @@ private struct VerseRow: View {
                     .opacity(showPhrase ? 1 : 0)
             )
         }
-        .animation(.easeOut(duration: reduceMotion ? 0.3 : 0.7), value: showPhrase)
-        .animation(.easeOut(duration: reduceMotion ? 0.3 : 0.7), value: showMeaning)
+        .animation(.easeOut(duration: reduceMotion ? 0.3 : 1.2), value: showPhrase)
+        .animation(.easeOut(duration: reduceMotion ? 0.3 : 1.2), value: showMeaning)
         .accessibilityElement(children: .combine)
         .accessibilityHidden(!showPhrase)
     }

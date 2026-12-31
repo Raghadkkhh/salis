@@ -43,20 +43,16 @@ struct ContentView: View {
         SalisSplashView(onFinish: {
             if !isFirstLaunch { closeSplash() }
         })
+        .ignoresSafeArea()
+        // Same button and position as «كمّل» on the next pages
         .overlay(alignment: .bottom) {
             if isFirstLaunch && showStartButton {
-                Button {
+                BottomButton(title: L10n.Welcome.cta) {
                     closeSplash()
-                } label: {
-                    Text(L10n.Welcome.cta)
                 }
-                .buttonStyle(PrimaryButtonStyle())
-                .padding(.horizontal, 20)
-                .padding(.bottom, 28)
                 .transition(.opacity)
             }
         }
-        .ignoresSafeArea()
         .contentShape(Rectangle())
         .onTapGesture {
             if !isFirstLaunch { closeSplash() }
