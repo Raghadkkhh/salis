@@ -127,7 +127,7 @@ final class CarGameViewModel {
             }
             state = .calibrating
             countdownLeft = 3
-            hint = "اسكت شوي… نقيس هدوء المكان"
+            hint = "خلّك هادي لحظة… نقيس هدوء المكان"
             listenTask = Task { [weak self] in
                 for await frame in stream { self?.handle(frame) }
             }
@@ -391,7 +391,7 @@ final class CarGameViewModel {
             breathProgress = min(run / detector.tuning.minBreathSeconds, 1)
 
             if talking && !breathing {
-                hint = "هذا كلام مو زفير، اسكت وخذ شهيق ثم زفير 🌬️"
+                hint = "خذ راحتك، ركّز على الشهيق ثم الزفير 🌬️"
                 idleAtBump = 0
                 if Date.now.timeIntervalSince(arrivedAt) > 1.2 {
                     talkedAtBump += dt
