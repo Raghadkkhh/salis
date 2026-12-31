@@ -207,6 +207,7 @@ struct GoalsView: View {
     let viewModel: OnboardingViewModel
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 12) {
@@ -228,21 +229,40 @@ struct GoalsView: View {
                             viewModel.toggle(goal)
                         }
                     }
+                    OtherGoalRow(viewModel: viewModel)
+                        .id("otherGoal")
                 }
                 .padding(.top, 44)
                 .padding(.horizontal, OnboardingLayout.margin)
 
-                Text(L10n.Goals.counter(selected: viewModel.selectedGoals.count.arabicDigits,
-                                        total: viewModel.goals.count.arabicDigits))
+                Text(L10n.Goals.counter(selected: viewModel.selectedCount.arabicDigits,
+                                        total: (viewModel.goals.count + 1).arabicDigits))
                     .font(AppFont.text(.footnote))
                     .foregroundStyle(Color.textHint)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 22)
-                    .padding(.bottom, 8)
+
+                Text(L10n.Goals.otherNote)
+                    .font(AppFont.text(.footnote))
+                    .foregroundStyle(Color.textHint)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 26)
+                    .padding(.top, 14)
+                    .padding(.bottom, viewModel.isOtherSelected ? 90 : 16)
+            }
+        }
+        .onChange(of: viewModel.isOtherSelected) { _, isOn in
+            guard isOn else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(250))
+                withAnimation { proxy.scrollTo("otherGoal", anchor: .center) }
             }
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             BottomButton(
                 title: L10n.Common.continueAction,
@@ -255,6 +275,76 @@ struct GoalsView: View {
         .background {
             GlowBackground(variant: .goals)
         }
+        }
+    }
+}
+
+/// خيار «هدف آخر»: لما يتحدد يظهر حقل يكتب فيه المستخدم هدفه
+private struct OtherGoalRow: View {
+    @Bindable var viewModel: OnboardingViewModel
+    @FocusState private var isFocused: Bool
+    @Environment(\.colorScheme) private var colorScheme
+
+    private let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+
+    var body: some View {
+        let isSelected = viewModel.isOtherSelected
+        VStack(spacing: 10) {
+            Button {
+                viewModel.toggleOther()
+                isFocused = viewModel.isOtherSelected
+            } label: {
+                HStack(spacing: 14) {
+                    Text(verbatim: (viewModel.goals.count + 1).arabicDigits)
+                        .font(AppFont.text(.footnote, .bold))
+                        .foregroundStyle(colorScheme == .dark ? Color.navy800 : Color.indigo50)
+                        .frame(width: 30, height: 30)
+                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.indigo300))
+                        .accessibilityHidden(true)
+
+                    Text(L10n.Goals.other)
+                        .font(AppFont.text(.subheadline, isSelected ? .semibold : .regular))
+                        .foregroundStyle(isSelected || colorScheme == .light ? Color.textPrimary : Color.textSecondary)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    GoalCheckbox(isOn: isSelected)
+                }
+                .contentShape(shape)
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(Text(isSelected ? L10n.Goals.selected : L10n.Goals.notSelected))
+            .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+
+            if isSelected {
+                TextField(text: $viewModel.otherGoalText, axis: .vertical) {
+                    Text(L10n.Goals.otherPlaceholder)
+                }
+                .font(AppFont.text(.subheadline))
+                .foregroundStyle(Color.textPrimary)
+                .multilineTextAlignment(.leading)
+                .lineLimit(1...3)
+                .focused($isFocused)
+                .submitLabel(.done)
+                .onSubmit { isFocused = false }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Color.coral500.opacity(0.6), lineWidth: 1)
+                )
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(minHeight: 60)
+        .background(shape.fill(Color.cardSurface))
+        .overlay(
+            shape.strokeBorder(isSelected ? Color.coral500 : (colorScheme == .dark ? Color.indigo500 : Color.glowTop),
+                               lineWidth: isSelected ? 1.5 : 1)
+        )
+        .sensoryFeedback(.selection, trigger: isSelected)
+        .animation(.easeOut(duration: 0.15), value: isSelected)
     }
 }
 

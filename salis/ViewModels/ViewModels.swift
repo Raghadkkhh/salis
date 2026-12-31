@@ -78,7 +78,24 @@ final class OnboardingViewModel {
     private(set) var visibleMeanings = 0
 
     private(set) var selectedGoals: Set<Goal> = []
-    var canFinish: Bool { !selectedGoals.isEmpty }
+
+    /// خيار «هدف آخر» اللي يكتبه المستخدم بنفسه
+    static let maxOtherGoalLength = 60
+    static let otherGoalKey = "salis.onboarding.otherGoal"
+    private(set) var isOtherSelected = false
+    var otherGoalText = "" {
+        didSet {
+            if otherGoalText.count > Self.maxOtherGoalLength {
+                otherGoalText = String(otherGoalText.prefix(Self.maxOtherGoalLength))
+            }
+        }
+    }
+    private var trimmedOtherGoal: String {
+        otherGoalText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    var hasOtherGoal: Bool { isOtherSelected && !trimmedOtherGoal.isEmpty }
+    var selectedCount: Int { selectedGoals.count + (isOtherSelected ? 1 : 0) }
+    var canFinish: Bool { !selectedGoals.isEmpty || isOtherSelected }
 
     static let maxNameLength = 20
     var draftName = "" {
@@ -158,6 +175,10 @@ final class OnboardingViewModel {
         }
     }
 
+    func toggleOther() {
+        isOtherSelected.toggle()
+    }
+
     func finishTapped() {
         guard canFinish else { return }
         go(to: .profile)
@@ -168,6 +189,11 @@ final class OnboardingViewModel {
         let name = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
         UserDefaults.standard.set(name, forKey: PlayerStorageKey.name)
         UserDefaults.standard.set(avatar.rawValue, forKey: PlayerStorageKey.avatar)
+        if hasOtherGoal {
+            UserDefaults.standard.set(trimmedOtherGoal, forKey: Self.otherGoalKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.otherGoalKey)
+        }
         onFinish(goals.filter { selectedGoals.contains($0) })
     }
 
