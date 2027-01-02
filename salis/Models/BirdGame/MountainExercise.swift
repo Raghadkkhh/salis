@@ -44,6 +44,12 @@ struct MountainExercise: Equatable {
     private var quietTime = 0.0
     private var descentTime = 0.0
     private var descentStart = 0.0
+    // Separate new breath evidence; never reuse the preceding onset.
+    private var crestArrived = false
+    private var crestBreathDuration = 0.0
+    private var crestBreathGap = 0.0
+    private var crestWaitTime = 0.0
+    private var descentBreathTailPending = false
     private var airRearmed = true
     private var rearmQuiet = 0.0
     private var lastAir = false
@@ -93,6 +99,21 @@ struct MountainExercise: Equatable {
     }
 
     var progress: Double { Double(completed) / Double(total) }
+
+    // Read-only presentation values. Never used by the acoustic gate or movement.
+    var guidanceAirProgress: Double {
+        min(1, max(0, airDuration / requiredAirDuration))
+    }
+    // Visual-only debounce so prompts do not flicker between phonemes.
+    var guidanceQuietPause: Bool { quietTime >= 0.25 }
+    var guidanceAwaitingInhale: Bool { phase == .crest && crestArrived }
+    var guidanceInhaleProgress: Double {
+        min(1, max(0, crestBreathDuration / requiredAirDuration))
+    }
+    var guidanceInhaleConfirmed: Bool { crestBreathConfirmed }
+    private var crestBreathConfirmed: Bool { crestBreathDuration >= requiredAirDuration }
+    var guidanceInhaleWaitingLong: Bool { crestWaitTime >= 3.0 }
+
     private var base: Double { Double(completed) }
 
     private mutating func clearEvidence() {
@@ -177,7 +198,33 @@ struct MountainExercise: Equatable {
         lastAir = airSignal
         lastVoice = rawVoice
         if phase == .finished { return }
-        if phase == .descending || phase == .crest {
+        if phase == .crest {
+            // Listen only to fresh frames after the utterance's end boundary.
+            // The same existing air classification and duration are used;
+            // an acoustic air candidate cannot establish airflow direction.
+            guard !crestBreathConfirmed else { return }
+            let tilt = frame.rmsDB - frame.airDB
+            let candidate = airSignal && !rawVoice && tilt >= 1.5 && tilt <= 20
+            if candidate {
+                if crestBreathGap > 0.10 { crestBreathDuration = 0 }
+                crestBreathGap = 0
+                crestBreathDuration = min(requiredAirDuration, crestBreathDuration + dt)
+            } else if rawVoice {
+                crestBreathDuration = 0
+                crestBreathGap = 0
+            } else {
+                crestBreathGap = min(0.12, crestBreathGap + dt)
+                if crestBreathGap > 0.10 { crestBreathDuration = 0 }
+            }
+            return
+        }
+        if phase == .descending {
+            // Do not replay the inhalation that unlocked descent as the
+            // next word's exhalation. Start buffering after its quiet boundary.
+            if descentBreathTailPending {
+                if !airSignal && !rawVoice { descentBreathTailPending = false }
+                return
+            }
             if naturalOnsetTrial && !transitionOverflow {
                 if transitionFrames.count < 250 {
                     transitionFrames.append(frame)
@@ -291,6 +338,11 @@ struct MountainExercise: Equatable {
         if voicedTime >= 0.06 && quietTime >= pauseAllowance {
             transitionFrames.removeAll(keepingCapacity: true)
             transitionOverflow = false
+            crestArrived = false
+            crestBreathDuration = 0
+            crestBreathGap = 0
+            crestWaitTime = 0
+            descentBreathTailPending = false
             phase = .crest
             target = base + 0.4
         }
@@ -313,7 +365,7 @@ struct MountainExercise: Equatable {
                 // The previous utterance has already passed its end boundary.
                 // Re-evaluate any new sounds in chronological order after
                 // the animation, using the same strict onset gate.
-                let replayAllowed = naturalOnsetTrial && !transitionOverflow
+                let replayAllowed = naturalOnsetTrial && !transitionOverflow && !descentBreathTailPending
                 let replay = replayAllowed && completed < total ? transitionFrames : []
                 transitionFrames.removeAll(keepingCapacity: true)
                 transitionOverflow = false
@@ -321,6 +373,11 @@ struct MountainExercise: Equatable {
                 strategyNote = ""
                 onsetDebug = ""
                 airRearmed = replayAllowed || (!lastAir && !lastVoice)
+                crestArrived = false
+                crestBreathDuration = 0
+                crestBreathGap = 0
+                crestWaitTime = 0
+                descentBreathTailPending = false
                 rearmQuiet = 0
                 voicedTime = 0
                 quietTime = 0
@@ -341,14 +398,24 @@ struct MountainExercise: Equatable {
             position = target
             velocity = 0
         }
-        // Crest is transient. Descent does not need sound, speech recognition,
-        // an inhalation signal, or a separate user action.
+        // Award the star once on reaching the crest, then wait for fresh breath.
+        // This does not alter the ascent, the speech gate or the descent curve.
         if phase == .crest && position >= target - 0.001 {
             position = target
-            completed += 1
-            descentStart = position
-            descentTime = 0
-            phase = .descending
+            velocity = 0
+            if !crestArrived {
+                crestArrived = true
+                completed += 1
+            }
+            if crestBreathConfirmed {
+                descentStart = position
+                descentTime = 0
+                descentBreathTailPending = lastAir
+                phase = .descending
+            } else {
+                // Presentation timer only: never starts descent automatically.
+                crestWaitTime = min(3.0, crestWaitTime + dt)
+            }
         }
     }
 }
