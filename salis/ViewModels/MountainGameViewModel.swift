@@ -8,6 +8,18 @@
 import Foundation
 import Combine
 
+// Presentation-only snapshot, derived from the existing exercise state.
+struct MountainGuidance {
+    let title: String
+    let detail: String
+    let shortHint: String
+    let icon: String
+    var airProgress: Double = 0
+    var highlightWord: Bool = false
+    var showAirMarker: Bool = false
+    var accent: Bool = false
+}
+
 @MainActor
 final class MountainGameViewModel: ObservableObject {
     @Published private(set) var exercise = MountainExercise()
@@ -72,6 +84,101 @@ final class MountainGameViewModel: ObservableObject {
             .autoconnect().sink { [weak self] date in self?.tick(date) }
     }
 
+    // Guidance never drives the exercise or changes detector thresholds.
+    var guidance: MountainGuidance {
+        if let error = error {
+            return .init(title: "الصوت يحتاج انتباه", detail: error,
+                         shortHint: "تحقّق من الميكروفون", icon: "mic.slash")
+        }
+        if starting || !running || !ready {
+            return .init(title: "استعد", detail: "لحظة ونجهّز الميكروفون.",
+                         shortHint: "نجهّز الصوت", icon: "hourglass")
+        }
+        switch exercise.phase {
+        case .waiting, .retry:
+            let progress = exercise.phase == .waiting ? exercise.guidanceAirProgress : 0
+            if exercise.phase == .waiting && progress > 0 {
+                return .init(title: "طلّع الهواء بهدوء",
+                             detail: "كمّل بلطف، وبعدها ابدأ الكلمة بصوت خفيف.",
+                             shortHint: "ابدأ بهدوء", icon: "wind",
+                             airProgress: progress, showAirMarker: true, accent: true)
+            }
+            switch exercise.strategyNote {
+            case "voice_without_air":
+                return .init(title: "خلّنا نجرّب مرة ثانية",
+                             detail: "ما قدرنا نلتقط الهواء قبل الصوت. خذ نفس مريح، وطلّع الهواء برفق قبل الكلمة.",
+                             shortHint: "الهواء أول، ثم الكلمة", icon: "wind",
+                             showAirMarker: true)
+            case "onset_not_confirmed":
+                return .init(title: "خلّنا نجرّب بداية ألطف",
+                             detail: "ما قدرنا نتأكد من تدرّج البداية. خذ نفس وابدأ الصوت بهدوء مع خروج الهواء.",
+                             shortHint: "ابدأ بصوت أخف", icon: "wind",
+                             showAirMarker: true)
+            case "onset_unresolved":
+                return .init(title: "خذ وقتك",
+                             detail: "ما قدرنا نتأكد من بداية الصوت. جرّب مرة ثانية على راحتك.",
+                             shortHint: "جرّب مرة ثانية", icon: "wind",
+                             showAirMarker: true)
+            default:
+                return .init(title: "ننتظر إشارة الهواء",
+                             detail: "خذ نفس مريح، وطلّع الهواء برفق قبل ما تبدأ الكلمة.",
+                             shortHint: "هواء، ثم الكلمة", icon: "wind",
+                             showAirMarker: true)
+            }
+        case .air:
+            return .init(title: "الحين قل الكلمة",
+                         detail: "لقطنا إشارة الهواء. ابدأ الصوت بنعومة وكمّل الكلمة على راحتك.",
+                         shortHint: "ابدأ الكلمة بنعومة", icon: "wind",
+                         airProgress: 1, highlightWord: true, accent: true)
+        case .verifying:
+            return .init(title: "نلتقط بداية الصوت",
+                         detail: "كمّل الكلمة بصوت مريح، بدون ضغط أو استعجال.",
+                         shortHint: "كمّل على راحتك", icon: "mic.fill",
+                         highlightWord: true, accent: true)
+        case .speaking:
+            if !exercise.guidanceQuietPause {
+                return .init(title: "كمّل الكلمة",
+                             detail: "كمّلها على راحتك. إذا خلصت، خلّ صوتك يهدأ عشان يوصل العصفور للقمة.",
+                             shortHint: "كمّل على راحتك", icon: "mic.fill",
+                             highlightWord: true, accent: true)
+            }
+            return .init(title: "خذ وقتك",
+                         detail: "إذا باقي من الكلمة كمّلها، وإذا خلصت انتظر شوي لين يوصل العصفور.",
+                         shortHint: "على راحتك", icon: "mic.fill",
+                         highlightWord: true)
+        case .crest:
+            if exercise.guidanceInhaleConfirmed {
+                return .init(title: "لقطنا إشارة النفس",
+                             detail: "العصفور بيكمّل للقمة ثم ينزل.",
+                             shortHint: "لقطنا النفس", icon: "wind",
+                             airProgress: 1, showAirMarker: true, accent: true)
+            }
+            let isLastCrest = exercise.completed +
+                (exercise.guidanceAwaitingInhale ? 0 : 1) >= exercise.total
+            let normalDetail = isLastCrest
+                ? "خذ شهيق مريح عشان ينزل العصفور ونختم التمرين."
+                : "خذ شهيق مريح عشان ينزل العصفور، واستعد للتكرار الجاي."
+            let detail = exercise.guidanceInhaleWaitingLong
+                ? "ما قدرنا نلقط إشارة النفس للحين. خذ شهيق مريح إذا كنت جاهز."
+                : normalDetail
+            return .init(title: "خذ شهيق",
+                         detail: detail, shortHint: "خذ شهيق عشان ينزل",
+                         icon: "wind", airProgress: exercise.guidanceInhaleProgress,
+                         showAirMarker: true, accent: true)
+        case .descending:
+            return .init(title: "لقطنا إشارة النفس",
+                         detail: exercise.completed == exercise.total
+                             ? "أحسنت! خلصت التكرارات."
+                             : "العصفور ينزل، استعد للكلمة بعد ما يوصل.",
+                         shortHint: "لقطنا النفس", icon: "wind", airProgress: 1,
+                         showAirMarker: true, accent: true)
+        case .finished:
+            return .init(title: "أحسنت!",
+                         detail: "خلصت التمرين.", shortHint: "أحسنت!",
+                         icon: "checkmark", accent: true)
+        }
+    }
+
     var instruction: String {
         if starting { return "لحظة، نجهز الميكروفون" }
         if exercise.phase == .finished { return "أحسنت، خلصت التمرين" }
@@ -83,8 +190,8 @@ final class MountainGameViewModel: ObservableObject {
         case .verifying: return "أكمل الكلمة بهدوء"
         case .retry: return "خذ وقتك، كمّل متى ما كنت جاهز"
         case .speaking: return "أكمل الكلمة على راحتك"
-        case .crest: return "استعد للشهيق"
-        case .descending: return "شهيق مريح"
+        case .crest: return guidance.shortHint
+        case .descending: return guidance.shortHint
         case .finished: return "أحسنت، خلصت التمرين"
         }
     }

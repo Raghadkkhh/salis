@@ -74,6 +74,12 @@ struct MountainGameView: View {
     private enum Screen: Equatable { case intro, tutorial, game, result, review }
     private var count: Int { min(5, max(0, vm.exercise.completed)) }
 
+    private var currentRepetition: Int {
+        if paused { return min(5, pauseCount + 1) }
+        if vm.exercise.guidanceAwaitingInhale { return max(1, count) }
+        return min(5, count + 1)
+    }
+
     var body: some View {
         ZStack {
             switch page {
@@ -197,7 +203,7 @@ struct MountainGameView: View {
             Ref.bg
             // Entire game canvas, as in 8-B. No added cards or navigation header.
             ExactLandscape(position:paused ? pausePosition : vm.exercise.position, completed:paused ? pauseCount : count,
-                           showHint:true, hint:gameHint, compact:false)
+                           showHint:!paused && !confirmExit, hint:gameHint, compact:false)
             round("rectangle.portrait.and.arrow.right",label:"إنهاء التمرين",x:333,y:62) {
                 confirmExit = true
             }
@@ -225,15 +231,31 @@ struct MountainGameView: View {
                 .overlay(Capsule().strokeBorder(Color("Indigo500"),lineWidth:1))
                 .at(20,62,72,40)
             VStack(spacing:8) {
-                Text("التكرار \(arabic(min(5,(paused ? pauseCount : count)+1))) من ٥")
-                    .labelStyle(13,.semibold,Ref.secondary)
-                Text(paused ? pauseWord : vm.exercise.word).labelStyle(38,.bold,Ref.text)
+                HStack(spacing: 5) {
+                    Text("التكرار \(arabic(currentRepetition)) من ٥")
+                        .labelStyle(13,.semibold,Ref.secondary)
+                    if !paused && vm.guidance.showAirMarker {
+                        Text("🌬️").font(.system(size: 15))
+                            .accessibilityHidden(true)
+                    }
+                }
+                Text(paused ? pauseWord : vm.exercise.word)
+                    .underline(!paused && vm.guidance.highlightWord, color: Ref.yellow)
+                    .labelStyle(38,.bold,Ref.text)
                     .lineLimit(1).minimumScaleFactor(0.5)
+                    .padding(.horizontal, 6)
                     .accessibilityAddTraits(.isHeader)
             }.frame(width:176,height:112)
                 .background(Color("GlowBottom"), in: RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color("Indigo500"), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(
+                    !paused && vm.guidance.highlightWord ? Ref.yellow : Color("Indigo500"),
+                    lineWidth: 1))
                 .at(112,126,176,112)
+            if !paused && !confirmExit {
+                guidanceCard
+                    .at(20,704,353,112)
+                    .allowsHitTesting(false)
+            }
             if let flight {
                 SalisFlyingStar(flight: flight)
                     .frame(width:393,height:852).allowsHitTesting(false)
@@ -274,15 +296,58 @@ struct MountainGameView: View {
                 .buttonStyle(GroupTapStyle()).at(44,518,305,44)
         }
     }
-    private var gameHint:String {
-        if vm.starting || !vm.ready { return "لحظة، نجهّز الصوت" }
-        if vm.exercise.phase == .descending || vm.exercise.phase == .crest { return "شهيق مريح" }
-        if vm.exercise.phase == .air { return "وصلت إشارة البداية، كمّل على راحتك" }
-        if vm.exercise.phase == .verifying || vm.exercise.phase == .speaking {
-            return "كمّل على راحتك"
+    private var gameHint: String { vm.guidance.shortHint }
+
+    // Mirrors the car game's status card; all values are read-only.
+    private var guidanceCard: some View {
+        let guide = vm.guidance
+        let micActive = vm.running && vm.signal.frameCount > 0 && vm.error == nil
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(guide.title)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Ref.text)
+                Text(guide.detail)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Ref.secondary)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.9)
+                if micActive {
+                    HStack(spacing: 4) {
+                        Image(systemName: "mic.fill")
+                            .font(.system(size: 9))
+                        Text("الميكروفون نشط")
+                            .font(.system(size: 11))
+                    }
+                    .foregroundStyle(Ref.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            ZStack {
+                Circle().stroke(Color("Indigo500"), lineWidth: 5)
+                Circle()
+                    .trim(from: 0, to: CGFloat(guide.airProgress))
+                    .stroke(Ref.yellow, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(reduceMotion ? nil : .linear(duration: 0.12),
+                               value: guide.airProgress)
+                Image(systemName: guide.icon)
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(guide.accent ? Ref.yellow : Ref.secondary)
+            }
+            .frame(width: 48, height: 48)
+            .accessibilityHidden(true)
         }
-        if vm.exercise.phase == .retry { return "خذ وقتك" }
-        return "نفس مريح، ثم الكلمة"
+        .padding(12)
+        .frame(width: 353, height: 112)
+        .background(Color("GlowBottom"), in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16)
+            .strokeBorder(Color("Indigo500"), lineWidth: 1))
+        .environment(\.layoutDirection, .rightToLeft)
+        .accessibilityElement(children: .combine)
+        // Do not announce each detector frame or interrupt the speaker.
     }
     // Same look as the car game's pause card and the group games' exit card:
     // an icon in a circle, a title, a yellow button and a text button.
@@ -976,7 +1041,7 @@ struct MountainTutorialScreen: View {
             Text("يرجى اللعب في غرفة هادئة بعيدة عن الازعاج لضمان دقة التقاط الصوت، ويفضل ارتداء سماعات الرأس للحصول على أفضل تجربة لعب.")
                 .font(SalisFont.caption)
                 .foregroundStyle(Color("Indigo100"))
-            Text("طريقة اللعب:\n\nالصعود: خذ نفسًا، ثم ابدأ بإخراج الهواء برفق وانطق الكلمة تدريجيًا ليصعد العصفور إلى قمة الجبل.\n\nالنزول: توقف عن النطق وخذ شهيقًا أثناء نزول العصفور.\n\nالتكرار: انطق الكلمة مجددًا مع الزفير ليصعد العصفور إلى الجبل التالي، وكرّر ذلك خمس مرات.")
+            Text("طريقة اللعب:\n\nالصعود: خذ نفسًا، ثم ابدأ بإخراج الهواء برفق وانطق الكلمة تدريجيًا ليصعد العصفور إلى قمة الجبل.\n\nالنزول: بعد انتهاء الكلمة، خذ شهيقًا مريحًا عندما يظهر التنبيه ليبدأ العصفور بالنزول.\n\nالتكرار: انطق الكلمة مجددًا مع الزفير ليصعد العصفور إلى الجبل التالي، وكرّر ذلك خمس مرات.")
                 .font(SalisFont.caption)
                 .foregroundStyle(Color("Indigo200"))
         }
