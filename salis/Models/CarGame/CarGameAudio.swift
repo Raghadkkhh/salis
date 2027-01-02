@@ -224,6 +224,8 @@ struct OnsetTuning {
     var breathHiStayMarginDB = 1.5
     var breathMaxPeriodicity = 0.45
     var breathMinZCR = 0.0
+    var breathMinLevelMarginDB = 6.0
+    var breathStayLevelMarginDB = 4.0
 
     var minBreathSeconds = 0.35
     var breathAfterVoiceGuard = 0.25
@@ -324,8 +326,10 @@ struct BreathOnsetDetector {
         let voiced = f.periodicity >= tuning.voicedPeriodicity && level >= voicedThresholdDB
         let tailOfSpeech = breathRunSeconds == 0 && clock - lastVoicedTime < tuning.breathAfterVoiceGuard
         let needed = breathRunSeconds > 0 ? tuning.breathHiStayMarginDB : tuning.breathHiMarginDB
+        let levelNeeded = breathRunSeconds > 0 ? tuning.breathStayLevelMarginDB : tuning.breathMinLevelMarginDB
         let breath = !voiced
             && !tailOfSpeech
+            && level >= noiseFloor + levelNeeded
             && f.periodicity < tuning.breathMaxPeriodicity
             && f.zcr >= tuning.breathMinZCR
             && hiMargin >= needed

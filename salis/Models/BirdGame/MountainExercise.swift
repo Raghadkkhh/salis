@@ -89,6 +89,15 @@ struct MountainExercise: Equatable {
         pauseAllowance = max(0.9, min(2.2, seconds))
     }
 
+    mutating func resume(completed count: Int) {
+        guard count > 0, count < total else { return }
+        completed = count
+        position = Double(count)
+        target = Double(count)
+        velocity = 0
+        phase = .waiting
+    }
+
     var progress: Double { Double(completed) / Double(total) }
 
     // Read-only presentation values. Never used by the acoustic gate or movement.

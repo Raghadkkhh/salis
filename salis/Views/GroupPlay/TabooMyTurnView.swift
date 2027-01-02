@@ -61,7 +61,7 @@ struct TabooMyTurnView: View {
     @State private var wordIndex = 0
     @State private var selectedID: UUID?
     @State private var pendingGuess: Task<Void, Never>?
-    @State private var isMicOn = false
+    @State private var isMicOn = GameCenterSession.shared.isMicOn   // same as the last screen
     @State private var showExitAlert = false
     @State private var showMicAlert = false
     @Environment(\.openURL) private var openURL
@@ -112,10 +112,6 @@ struct TabooMyTurnView: View {
             }
         }
         .task { await runTimer() }
-        .onAppear {
-            // Mic is on only if the person already allowed it. We ask the first time they tap it.
-            isMicOn = false   // group games: the mic starts off, the player turns it on
-        }
         .onChange(of: isMicOn) { _, on in GameCenterSession.shared.setMicOn(on) }
         .alert("المايك مقفل", isPresented: $showMicAlert) {
             Button("مو الحين", role: .cancel) {}
@@ -236,7 +232,7 @@ struct TabooMyTurnView: View {
             }
             .foregroundStyle(GroupTheme.background)
             .frame(maxWidth: .infinity)
-            .frame(height: 88)
+            .frame(height: 76)
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("لا تقول:")
@@ -252,7 +248,7 @@ struct TabooMyTurnView: View {
         }
         .background {
             VStack(spacing: 0) {
-                GroupTheme.highlight.frame(height: 88)
+                GroupTheme.highlight.frame(height: 76)
                 GroupTheme.wordCard
             }
         }
@@ -290,7 +286,6 @@ struct TabooMyTurnView: View {
                     .disabled(isTimeUp)
                 }
             }
-            .padding(.top, 8)
             .opacity(isTimeUp ? 0.5 : 1)
         }
     }
@@ -329,7 +324,8 @@ struct TabooMyTurnView: View {
     }
 
     private func isMuted(_ player: LobbyPlayer) -> Bool {
-        player.isMe ? !isMicOn : mutedIDs.contains(player.id)
+        // Only on the others: my own mic shows on my big mic button.
+        !player.isMe && mutedIDs.contains(player.id)
     }
 
     /// When it's my turn and my mic is off, nobody hears me: say so (tap = turn it on).
@@ -461,16 +457,19 @@ private struct GuesserTile: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 8) {
-                PlayerAvatar(avatar: player.avatar, size: 40)
+            // Avatar and name side by side (not stacked), so the tiles are short and the
+            // names show above the mic and "غيّر الكلمة" on every phone.
+            HStack(spacing: 8) {
+                PlayerAvatar(avatar: player.avatar, size: 36)
                 Text(player.name)
                     .font(GroupTheme.caption)
                     .foregroundStyle(isSelected ? GroupTheme.background : GroupTheme.textOnCard)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
+            .padding(.horizontal, 10)
             .frame(maxWidth: .infinity)
-            .frame(height: 84)
+            .frame(height: 56)
             .background(isSelected ? GroupTheme.peach : GroupTheme.modal,
                         in: .rect(cornerRadius: GroupTheme.radiusCard))
             .overlay(

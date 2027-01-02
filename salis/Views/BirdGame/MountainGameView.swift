@@ -6,6 +6,7 @@
 //
 import SwiftUI
 import AVKit
+import Combine
 
 // Reference: supplied 8-A, 8-A2, 8-B, 8-C, 8-D; nominal artboard 393 × 852.
 // Apple acoustic gate unchanged. Word bank is presentation content; star flight observes completed only.
@@ -68,6 +69,12 @@ struct MountainGameView: View {
     @State private var pauseCount = 0
     @State private var pausePosition = 0.0
     @State private var pauseWord = ""
+    @State private var resumedAt = -1
+    @State private var countdownLeft = 0.0
+    @State private var roundID = 0
+    @State private var idleWait = 0.0
+    @State private var lastNudge = Date.distantPast
+    @State private var breathNudge = 0
     @State private var result = 0
     @AppStorage("SalisExactLastStrategy") private var lastStrategy = ""
     @AppStorage("SalisExactLastComfort") private var lastComfort = ""
@@ -134,6 +141,7 @@ struct MountainGameView: View {
         .environment(\.layoutDirection, .rightToLeft)
         .environment(\.locale, Locale(identifier: "ar_SA"))
         .onChange(of: count) { old, new in
+            if resumedAt == new { return }
             if page == .game && !paused && new > old {
                 collectStar(new)
             } else if page == .game && !paused && new < old {
@@ -142,13 +150,19 @@ struct MountainGameView: View {
         }
         .onChange(of: vm.exercise.phase) { _, phase in
             if page == .game && phase == .finished { finishSession() }
+            if page == .game && phase == .retry && !paused && countdownLeft <= 0 { nudgeBreath() }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background && page == .game && (vm.running || vm.starting) { pause() }
         }
         // Haptics (team rule): a star = success, the result screen = success
-        .sensoryFeedback(.success, trigger: count) { old, new in page == .game && new > old }
+        .sensoryFeedback(.success, trigger: count) { old, new in page == .game && new > old && resumedAt != new }
         .sensoryFeedback(.success, trigger: page) { _, new in new == .result }
+        .sensoryFeedback(.impact(weight: .medium), trigger: breathNudge)
+        .task(id: page == .game ? roundID : -1) {
+            guard page == .game else { return }
+            await roundTicker()
+        }
         .onDisappear { vm.stop(); vm.clearComparisonRecording() }
     }
 
@@ -260,6 +274,9 @@ struct MountainGameView: View {
                 SalisFlyingStar(flight: flight)
                     .frame(width:393,height:852).allowsHitTesting(false)
             }
+            if countdownLeft > 0 && !paused {
+                countdownOverlay
+            }
             if paused || (!vm.running && !vm.starting && vm.error != nil) {
                 stoppedOverlay
             }
@@ -286,7 +303,7 @@ struct MountainGameView: View {
                 .multilineTextAlignment(.center)
                 .at(40,404,313,28)
             Button { confirmExit = false } label: {
-                Text("بكمل التمرين").labelStyle(17,.semibold,Ref.navy)
+                Text("بكمل اللعبة").labelStyle(17,.semibold,Ref.navy)
                     .frame(width:305,height:56).background(Ref.yellow,in:RoundedRectangle(cornerRadius:12))
             }.buttonStyle(GroupTapStyle()).at(44,452,305,56)
             Button {
@@ -361,7 +378,7 @@ struct MountainGameView: View {
                 .background(Color("Indigo500").opacity(0.35),in:Circle())
                 .accessibilityHidden(true)
                 .at(160,282,72,72)
-            Text("التمرين متوقف").labelStyle(22,.bold).at(40,370,313,32)
+            Text("اللعبة متوقفة").labelStyle(22,.bold).at(40,370,313,32)
             // Only when the sound fails: say why under the title.
             if let error = vm.error {
                 Text(error)
@@ -369,13 +386,13 @@ struct MountainGameView: View {
                     .multilineTextAlignment(.center)
                     .at(40,404,313,40)
             }
-            Button { start() } label: {
-                Text("تمرين جديد").labelStyle(17,.semibold,Ref.navy)
+            Button { resume() } label: {
+                Text("بكمل اللعبة").labelStyle(17,.semibold,Ref.navy)
                     .frame(width:305,height:56).background(Ref.yellow,in:RoundedRectangle(cornerRadius:12))
             }.buttonStyle(GroupTapStyle()).at(44,vm.error == nil ? 422 : 460,305,56)
             Button {
-                finishSession()
-            } label: { Text("إنهاء").labelStyle(17,.semibold).frame(width:305,height:44).contentShape(Rectangle()) }
+                start()
+            } label: { Text("بعيد اللعبة").labelStyle(17,.semibold).frame(width:305,height:44).contentShape(Rectangle()) }
                 .buttonStyle(GroupTapStyle()).at(44,vm.error == nil ? 488 : 526,305,44)
         }
     }
@@ -425,9 +442,62 @@ struct MountainGameView: View {
         vm.stop()
     }
 
+    private var countdownOverlay: some View {
+        VStack(spacing: 12) {
+            Text("استعد")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(Color("Indigo50"))
+            Text(arabic(Int(countdownLeft.rounded(.up))))
+                .font(.system(size: 64, weight: .bold, design: .rounded))
+                .foregroundStyle(Color.white)
+                .frame(width: 130, height: 130)
+                .background(Circle().fill(Color("Indigo500")))
+                .overlay(Circle().stroke(Color("Yellow500"), lineWidth: 4))
+        }
+        .frame(width: 393, height: 852)
+        .allowsHitTesting(false)
+    }
+
+    private func roundTicker() async {
+        idleWait = 0
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(100))
+            guard page == .game, !paused, !confirmExit else { continue }
+            if countdownLeft > 0 {
+                countdownLeft = max(0, countdownLeft - 0.1)
+                idleWait = 0
+                if countdownLeft <= 0 { nudgeBreath() }
+                continue
+            }
+            guard vm.ready, vm.running else { continue }
+            if vm.exercise.phase == .waiting {
+                idleWait += 0.1
+                if idleWait >= 6 { nudgeBreath() }
+            } else {
+                idleWait = 0
+            }
+        }
+    }
+
+    private func nudgeBreath() {
+        guard Date.now.timeIntervalSince(lastNudge) > 2 else { return }
+        lastNudge = .now
+        idleWait = 0
+        vm.muteMic(for: 1.0)
+        breathNudge += 1
+    }
+
     private func start() {
-        paused=false; confirmExit=false; result=0; resultWord=""
+        paused=false; confirmExit=false; result=0; resultWord=""; resumedAt = -1
+        countdownLeft = 3; roundID += 1
         resetRewardDisplay(); vm.stop(); page = .game; vm.start()
+    }
+    private func resume() {
+        let carried = paused ? pauseCount : count
+        paused=false; confirmExit=false
+        countdownLeft = 3; roundID += 1
+        resetRewardDisplay(); shownCount = carried; resumedAt = carried
+        vm.stop(); page = .game; vm.start(resumingFrom: carried)
     }
     private func pause() {
         pauseCount=count; pausePosition=vm.exercise.position; pauseWord=vm.exercise.word
@@ -916,6 +986,11 @@ struct MountainTutorialScreen: View {
 
     @State private var isPlaying = false
     @State private var playbackError: String?
+    @State private var hintShake = 0
+    @State private var hintBuzz = 0
+    @State private var watchedSeconds = 0
+    @AppStorage("salisMountainTutorialWatchedDayOnce") private var watchedOnce = false
+    private var canStart: Bool { watchedOnce || player == nil }
 
     var body: some View {
         ZStack {
@@ -950,10 +1025,26 @@ struct MountainTutorialScreen: View {
                             .frame(height: SalisSize.primaryButtonHeight)
                             .background(Color("Yellow500"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
                     }
+                    .disabled(!canStart)
+                    .opacity(canStart ? 1 : 0.4)
                 }
             }
             .padding(.horizontal, SalisSpacing.screenMargin)
             .padding(.vertical, SalisSpacing.md)
+        }
+        .sensoryFeedback(.impact(weight: .medium), trigger: hintBuzz)
+        .task {
+            guard showsStartButton else { return }
+            try? await Task.sleep(for: .seconds(2))
+            // أول استخدام فقط: يكرر التنبيه لين يشغّل المقطع
+            // بعدها: اهتزاز واحد بس
+            repeat {
+                guard !Task.isCancelled, !isPlaying else { return }
+                hintBuzz += 1
+                hintShake += 1
+                if canStart { return }
+                try? await Task.sleep(for: .seconds(3))
+            } while !Task.isCancelled && !canStart
         }
         .onDisappear { player?.pause() }
     }
@@ -1003,13 +1094,25 @@ struct MountainTutorialScreen: View {
                         }
                         .accessibilityLabel("تشغيل الفيديو")
                     }
+                    if showsStartButton && !isPlaying {
+                        TutorialHintPill(shake: hintShake)
+                            .offset(y: -70)
+                    }
                 }
                 .onReceive(player.publisher(for: \.timeControlStatus)) { status in
                     isPlaying = status != .paused
                 }
+                .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+                    // يفتح الزر بعد ٢٠ ثانية مشاهدة فعلية
+                    if player.timeControlStatus == .playing {
+                        watchedSeconds += 1
+                        if watchedSeconds >= 20 { watchedOnce = true }
+                    }
+                }
                 .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { _ in
                     player.seek(to: .zero)
                     isPlaying = false
+                    watchedOnce = true
                 }
             } else {
                 placeholder
@@ -1103,7 +1206,7 @@ struct MountainResultScreen: View {
             guard !Task.isCancelled else { return }
             filledStars = index
             withAnimation(.easeOut(duration: 0.2)) { shownCount = index }
-            do { try await Task.sleep(for: .milliseconds(220)) } catch { return }
+            do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
         }
     }
 
@@ -1298,7 +1401,8 @@ struct MountainFeedbackScreen: View {
         VStack(spacing: SalisSpacing.md) {
             ScrollView {
                 VStack(spacing: SalisSpacing.md) {
-                    compareCard
+                    // Only when the player reached the word and recorded it (or it's still being saved)
+                    if hasRecording || recordingPending { compareCard }
                     feelingCard
                 }
             }
@@ -1321,6 +1425,10 @@ struct MountainFeedbackScreen: View {
                                                   topTrailingRadius: SalisRadius.sheet))
                 .ignoresSafeArea(edges: .bottom)
         )
+    }
+
+    private var hasRecording: Bool {
+        userRecording.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
     }
 
     private var compareCard: some View {

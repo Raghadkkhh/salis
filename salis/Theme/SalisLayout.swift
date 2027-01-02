@@ -130,3 +130,26 @@ enum SalisButtonLabel {
     /// أول شاشة في التطبيق
     static let letsBegin = LocalizedStringResource("يلا نبدأ", comment: "زر: أول شاشة في التطبيق")
 }
+
+
+// MARK: - iPad
+
+/// The app is designed for iPhone. On iPad the screens stretched to the full width and
+/// looked uneven, so the app shows in a phone-width column in the middle, the sides dark.
+private struct IPadColumn: ViewModifier {
+    func body(content: Content) -> some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            content
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color("Navy800").ignoresSafeArea())
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// iPad: show the screen in a phone-width column (iPhone: no change).
+    func iPadColumn() -> some View { modifier(IPadColumn()) }
+}

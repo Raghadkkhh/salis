@@ -96,6 +96,9 @@ enum L10n {
             LocalizedStringResource("goals.counter", defaultValue: "اخترت \(selected) من \(total)")
         }
 
+        static let other = LocalizedStringResource("goal.other", defaultValue: "هدف آخر")
+        static let otherNote = LocalizedStringResource("goal.other.note", defaultValue: "رأيك يساهم في تطوير التطبيق وتحسين تجربتك وتجربة المستخدمين مستقبلًا. نشكرك على مشاركتك")
+        static let otherPlaceholder = LocalizedStringResource("goal.other.placeholder", defaultValue: "اكتب هدفك هنا")
         static let strategies = LocalizedStringResource("goal.strategies", defaultValue: "ممارسة الاستراتيجيات المكتسبة في جلسات التخاطب")
         static let confidence = LocalizedStringResource("goal.confidence", defaultValue: "زيادة الثقة أثناء التواصل")
         static let daily = LocalizedStringResource("goal.daily", defaultValue: "التدرب على المحادثات اليومية")
@@ -145,5 +148,6 @@ struct OnboardingStorage {
         defaults.removeObject(forKey: Key.isDone)
         defaults.removeObject(forKey: Key.goals)
         defaults.removeObject(forKey: Key.completedAt)
+        defaults.removeObject(forKey: "salis.onboarding.otherGoal")
     }
 }

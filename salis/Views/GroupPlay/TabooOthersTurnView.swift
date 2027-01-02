@@ -44,7 +44,7 @@ struct TabooOthersTurnView: View {
     }
 
     @State private var secondsLeft = 180
-    @State private var isMicOn = false
+    @State private var isMicOn = GameCenterSession.shared.isMicOn   // same as the last screen
     @State private var showExitAlert = false
     @State private var revealed: TabooGuess?   // the guess being shown now
     @State private var burst = 0
@@ -198,7 +198,8 @@ struct TabooOthersTurnView: View {
     }
 
     private func isMuted(_ player: LobbyPlayer) -> Bool {
-        player.isMe ? !isMicOn : mutedIDs.contains(player.id)
+        // Only on the others: my own mic shows on my big mic button.
+        !player.isMe && mutedIDs.contains(player.id)
     }
 
     // MARK: Face-down card (the word is hidden from me)

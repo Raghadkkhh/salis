@@ -101,6 +101,15 @@ struct DiwaniyaRoomView: View {
                 .zIndex(1)
             }
         }
+        // Weak connection: a note at the top until it's back
+        .overlay(alignment: .top) {
+            if online {
+                WeakConnectionBanner()
+                    .padding(.top, 64)
+                    .animation(.easeInOut(duration: 0.3), value: session.connectionWeak)
+                    .animation(.easeInOut(duration: 0.3), value: session.weakIDs)
+            }
+        }
         .onAppear(perform: setUp)
         .onChange(of: isMicOn) { _, on in
             guard let me else { return }
@@ -279,7 +288,7 @@ struct DiwaniyaRoomView: View {
             ProgressView()
                 .controlSize(.small)
                 .tint(GroupTheme.textSecondary)
-            Text("ننتظر أحد يدخل الديوانية…")
+            Text("ننتظر أحد يدخل… ممكن ياخذ ثواني")
                 .font(GroupTheme.caption.weight(.semibold))
                 .foregroundStyle(GroupTheme.textSecondary)
         }
@@ -343,12 +352,18 @@ struct DiwaniyaRoomView: View {
     private func receive(_ message: GroupMessage) {
         switch message {
         case .topicsOn(let by):
-            guard let owner = players.first(where: { $0.id == by }) else { return }
+            guard let owner = session.players.first(where: { $0.id == by }) else {
+                print("🎮 GameCenter: topicsOn from unknown id \(by), room has \(session.players.map(\.id))")
+                return
+            }
             withAnimation { topicsOn = true; topicOwner = owner; topicChooser = owner }
             show("\(owner.name) \(owner.say("شغّلت دور سالفة", "شغّل دور سالفة"))")
         case .topic(let raw, let index, let by):
-            guard let chooser = players.first(where: { $0.id == by }),
-                  let newCategory = DiwaniyaCategory(rawValue: raw) else { return }
+            guard let chooser = session.players.first(where: { $0.id == by }),
+                  let newCategory = DiwaniyaCategory(rawValue: raw) else {
+                print("🎮 GameCenter: topic from unknown id \(by), room has \(session.players.map(\.id))")
+                return
+            }
             withAnimation(.easeOut(duration: 0.25)) {
                 category = newCategory
                 topicIndex = index

@@ -54,12 +54,15 @@ struct TabooFlowView: View {
                     onBack: onClose,
                     onCreate: {                                   // new room, new code
                         roomCode = RoomCode.make(); isHost = true
+                        if session.isSignedIn { RoomRegistry.open(code: roomCode) }   // so others can find it
                         go(.lobby(code: roomCode, isHost: true))
                     },
                     onJoin: { code in                             // same lobby, their code
                         roomCode = code; isHost = false
                         go(.lobby(code: code, isHost: false))
-                    }
+                    },
+                    // Real rooms: a wrong code says so right away instead of waiting in the lobby
+                    checkRoom: session.isSignedIn ? { code in await RoomRegistry.exists(code: code) } : nil
                 )
                 .transition(.opacity)
 
@@ -70,17 +73,18 @@ struct TabooFlowView: View {
                     // Game Center: the real people in this room. Without it: sample players
                     // (the host is ريم; when I join, I am سلطان).
                     players: session.isSignedIn ? session.players : [
-                        LobbyPlayer(name: "ريم", isMe: isHost, isReady: true, avatar: .girlLongHair),
+                        LobbyPlayer(name: "ريم", isMe: isHost, isReady: true, avatar: .girlLongHair, isHost: true),
                         LobbyPlayer(name: "سلطان", isMe: !isHost, isReady: true, avatar: .boyShemagh),
                         LobbyPlayer(name: "نورة", isMe: false, isReady: true, avatar: .girlHijab)
                     ],
-                    maxPlayers: 6,
+                    maxPlayers: GameCenterSession.maxPlayers,
                     samplesJoin: !session.isSignedIn,
                     onBack: {
                         // Host with people in the room: choose. Everyone else just leaves.
                         if session.isSignedIn, amHost, session.players.count > 1 {
                             withAnimation(.easeOut(duration: 0.2)) { showLobbyExit = true }
                         } else {
+                            if session.isSignedIn, amHost { RoomRegistry.close(code: roomCode) }   // left it empty
                             session.leaveRoom()
                             go(.entry)
                         }
@@ -99,6 +103,24 @@ struct TabooFlowView: View {
                 .onChange(of: session.isSignedIn) { _, signedIn in
                     if signedIn, let code { session.join(code: code, game: .taboo, isHost: isHost) }
                 }
+                // Joined by a number and nobody came in 20 seconds: ask, don't just wait
+                .overlay {
+                    if session.nobodyFound, !amHost, !showLobbyExit {
+                        GroupExitDialog(
+                            title: "ما لقينا أحد بهالرقم",
+                            message: "تأكد من الرقم مع صاحب الغرفة، أو انتظر شوي.",
+                            stayTitle: "أدخل الرقم مرة ثانية",
+                            leaveTitle: "أنتظر شوي",
+                            systemImage: "number",
+                            onStay: {
+                                session.leaveRoom()
+                                go(.entry)
+                            },
+                            onLeave: { withAnimation(.easeOut(duration: 0.2)) { session.keepWaiting() } }
+                        )
+                        .transition(.opacity)
+                    }
+                }
                 .overlay {
                     if showLobbyExit {
                         GroupExitDialog(
@@ -114,6 +136,7 @@ struct TabooFlowView: View {
                         )
                         .environment(\.closeRoomForAll, {
                             showLobbyExit = false
+                            RoomRegistry.close(code: roomCode)
                             session.closeRoomForAll()
                             go(.entry)
                         })
@@ -139,6 +162,7 @@ struct TabooFlowView: View {
                     }
                 )
                 .environment(\.closeRoomForAll, (session.isSignedIn && amHost) ? {
+                    RoomRegistry.close(code: roomCode)
                     session.closeRoomForAll()
                     go(.entry)
                 } : nil)
@@ -157,6 +181,13 @@ struct TabooFlowView: View {
                 )
                 .transition(.opacity)
             }
+        }
+        // Weak connection: a note at the top until it's back (every screen of the game)
+        .overlay(alignment: .top) {
+            WeakConnectionBanner()
+                .padding(.top, 64)
+                .animation(.easeInOut(duration: 0.3), value: session.connectionWeak)
+                .animation(.easeInOut(duration: 0.3), value: session.weakIDs)
         }
         // Every button in the game gives a light tap (haptics team rule).
         // Choices (ratings, who goes next) use .plain + their own .selection instead.

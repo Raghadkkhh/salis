@@ -72,8 +72,14 @@ final class GameCenterSession: NSObject {
     private(set) var mutedIDs: Set<UUID> = []
     /// My mic (starts off in every room).
     private var micOn = false
+    /// Each screen's mic button starts from this, so the lobby, my turn and their turn all agree.
+    var isMicOn: Bool { micOn }
     /// Everyone in the room, me first.
     private(set) var players: [LobbyPlayer] = []
+    /// Joined someone's room by its number, and after 20 seconds nobody is there
+    /// (Game Center has no list of rooms, so a wrong number just waits forever).
+    private(set) var nobodyFound = false
+    private var joinNumber = 0
     /// The flow (room, start, host changes) listens here.
     var onMessage: ((GroupMessage) -> Void)?
     /// The game screen listens here while a game is playing.
@@ -83,8 +89,28 @@ final class GameCenterSession: NSObject {
     /// The room I joined last, so I can look again when everyone else leaves.
     private var lastJoin: (code: String, game: GroupGame, isHost: Bool)?
     private var request: GKMatchRequest?
+    /// Each phone sends a tiny "I'm here" every second. Nothing from someone for 3 seconds:
+    /// their connection is weak (it shows on screen and goes away when they're back).
+    static let pingTag: UInt8 = 0x02
+    /// Most people in one room.
+    static let maxPlayers = 6
+    private var lastSeen: [String: Date] = [:]
+    /// Players whose connection is weak right now (not me).
+    private(set) var weakIDs: Set<UUID> = []
+    /// My own connection is weak: I hear from nobody.
+    private(set) var connectionWeak = false
+    /// True while this phone is asking Game Center for more people for the room.
+    private var isAdding = false
+    /// Goes up each time a new "look for people" starts, so an old one that ends late is ignored.
+    private var addingRound = 0
+    /// When the current "look for people" started.
+    private var addingSince = Date.distantPast
+    /// The room takes new people until the host presses "انطلق" (the Diwaniya never closes).
+    private var roomOpen = false
     /// Remote players by their Game Center id.
     private var others: [String: LobbyPlayer] = [:]
+    /// Game Center id of the host when it is someone else (nil when I am the host).
+    private var hostID: String?
     private var order: [String] = []
 
     // MARK: Sign in
@@ -121,11 +147,21 @@ final class GameCenterSession: NSObject {
         GroupVoice.shared.setMicOn(micOn)
         mutedIDs = micOn ? [] : [myID]
         players = [me]
+        roomOpen = true
         status = .searching
+        nobodyFound = false
+        joinNumber += 1
+        let thisJoin = joinNumber
+        if !isHost {
+            Task {
+                try? await Task.sleep(for: .seconds(20))
+                if thisJoin == joinNumber, players.count < 2 { nobodyFound = true }
+            }
+        }
 
         let request = GKMatchRequest()
         request.minPlayers = 2
-        request.maxPlayers = 6
+        request.maxPlayers = Self.maxPlayers
         request.playerGroup = Self.group(code: code, game: game)
         self.request = request
 
@@ -141,6 +177,16 @@ final class GameCenterSession: NSObject {
         }
     }
 
+    /// "أنتظر شوي" on the "nobody found" popup: keep looking and ask again in 20 seconds.
+    func keepWaiting() {
+        nobodyFound = false
+        let thisJoin = joinNumber
+        Task {
+            try? await Task.sleep(for: .seconds(20))
+            if thisJoin == joinNumber, players.count < 2 { nobodyFound = true }
+        }
+    }
+
     /// Leaves the room and stops looking for people.
     func leave() {
         GroupVoice.shared.stop()
@@ -149,10 +195,18 @@ final class GameCenterSession: NSObject {
         match?.disconnect()
         match = nil
         request = nil
+        isAdding = false
+        roomOpen = false
+        lastSeen = [:]
+        weakIDs = []
+        connectionWeak = false
         others = [:]
         order = []
+        hostID = nil
         players = []
         status = .idle
+        nobodyFound = false
+        joinNumber += 1
         isHost = false
         mutedIDs = []
     }
@@ -191,6 +245,8 @@ final class GameCenterSession: NSObject {
     /// Returns who explains first (picked at random).
     @discardableResult
     func startGame() -> UUID {
+        roomOpen = false
+        if isAdding { GKMatchmaker.shared().cancel(); isAdding = false }
         if let match { GKMatchmaker.shared().finishMatchmaking(for: match) }
         let first = players.randomElement()?.id ?? Self.stableID(GKLocalPlayer.local.gamePlayerID)
         send(.start(first: first))
@@ -230,7 +286,7 @@ final class GameCenterSession: NSObject {
         let avatar = Avatar(storedValue: UserDefaults.standard.integer(forKey: PlayerStorageKey.avatar))
         return LobbyPlayer(id: Self.stableID(GKLocalPlayer.local.gamePlayerID),
                            name: name.isEmpty ? GKLocalPlayer.local.displayName : name,
-                           isMe: true, isReady: true, avatar: avatar)
+                           isMe: true, isReady: true, avatar: avatar, isHost: isHost)
     }
 
     private func attach(_ match: GKMatch) {
@@ -239,9 +295,94 @@ final class GameCenterSession: NSObject {
         status = .connected
         GroupVoice.shared.start(match: match)   // everyone in the room hears each other
         sayHello()
-        // Keep looking for more people (up to 6) until the host presses "انطلق".
-        if let request {
-            Task { try? await GKMatchmaker.shared().addPlayers(to: match, matchRequest: request) }
+        keepAddingPlayers()
+        watchConnection(match)
+    }
+
+    /// Every second: say "I'm here", and see who hasn't been heard from for 3 seconds.
+    private func watchConnection(_ match: GKMatch) {
+        Task {
+            while self.match === match {
+                try? match.sendData(toAllPlayers: Data([Self.pingTag]), with: .unreliable)
+                let now = Date()
+                let quiet = Set(order.filter { now.timeIntervalSince(lastSeen[$0] ?? now) > 3 })
+                let allQuiet = !order.isEmpty && quiet.count == order.count
+                if connectionWeak != allQuiet { connectionWeak = allQuiet }   // nobody reaches me: it's me
+                let weak = allQuiet ? [] : Set(quiet.map { Self.stableID($0) })
+                if weakIDs != weak { weakIDs = weak }
+                if isAdding, now.timeIntervalSince(addingSince) > 10 { restartAdding() }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    /// Something came from this player: they're reachable.
+    private func heard(_ id: String) {
+        lastSeen[id] = Date()
+    }
+
+    /// Keeps looking for more people (up to 6) until the host presses "انطلق".
+    /// Only ONE phone in the room does this: when two phones each added the same newcomer,
+    /// she showed on one phone for a moment and then dropped (seen with 3 phones at home).
+    /// The one with the smallest Game Center id does it, so every phone agrees who it is.
+    private func keepAddingPlayers() {
+        guard let match, let request, roomOpen else { return }
+        // A room with a host (قول بس لا تقول): the host lets people in. Seen at home: the guest
+        // with the smallest id was picked instead, and a third player waited and never got in.
+        // No host (the Diwaniya): the smallest Game Center id, so every phone agrees who it is.
+        let iAmTheAdder: Bool
+        if isHost {
+            iAmTheAdder = true
+        } else if hostID != nil {
+            iAmTheAdder = false
+        } else {
+            let everyone = match.players.map(\.gamePlayerID) + [GKLocalPlayer.local.gamePlayerID]
+            iAmTheAdder = everyone.min() == GKLocalPlayer.local.gamePlayerID
+        }
+        if !iAmTheAdder {
+            if isAdding { GKMatchmaker.shared().cancel(); isAdding = false }
+            return
+        }
+        let here = match.players.count + 1   // them + me
+        guard !isAdding, here < request.maxPlayers else { return }
+        // Adding people asks for how many MORE may come, not the room's total: asking for 6
+        // was refused ("Constraint violation key=numPlayers value=6 max=5", seen in Xcode),
+        // so nobody new ever got in. Ask for the free places left.
+        let addRequest = GKMatchRequest()
+        addRequest.minPlayers = 1
+        addRequest.maxPlayers = request.maxPlayers - here
+        addRequest.playerGroup = request.playerGroup
+        isAdding = true
+        addingRound += 1
+        addingSince = Date()
+        let round = addingRound
+        print("🎮 GameCenter: looking for more people (\(match.players.count + 1) here)")
+        Task {
+            do {
+                try await GKMatchmaker.shared().addPlayers(to: match, matchRequest: addRequest)
+                print("🎮 GameCenter: someone new was added")
+            } catch {
+                print("🎮 GameCenter: adding stopped \(error.localizedDescription)")
+            }
+            guard self.match === match, round == self.addingRound else { return }   // an old round: ignore
+            self.isAdding = false
+            try? await Task.sleep(for: .milliseconds(300))   // short gap: whoever comes in now waits less
+            self.keepAddingPlayers()   // keep the door open for the next person
+        }
+    }
+
+    /// Seen at home: after the second player came in, Game Center's "add people" never ended and
+    /// never took the third one, so she waited forever. Start it fresh: when someone comes in,
+    /// and every 10 seconds while the room is open.
+    private func restartAdding() {
+        guard isAdding else { keepAddingPlayers(); return }
+        GKMatchmaker.shared().cancel()
+        isAdding = false
+        addingRound += 1          // the cancelled one is now old
+        print("🎮 GameCenter: looking again")
+        Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            self.keepAddingPlayers()
         }
     }
 
@@ -253,7 +394,10 @@ final class GameCenterSession: NSObject {
 
     private func receive(_ message: GroupMessage, from id: String) {
         switch message {
-        case .hello(let name, let avatar, _):
+        case .hello(let name, let avatar, let theirHost):
+            if theirHost { hostID = id; keepAddingPlayers() }   // now I know the host lets people in
+            print("🎮 GameCenter: hello from \(id) → id here \(Self.stableID(id)), my id \(myID)")
+            heard(id)
             if others[id] == nil {
                 order.append(id)
                 mutedIDs.insert(Self.stableID(id))   // muted until their mic message says otherwise
@@ -266,7 +410,9 @@ final class GameCenterSession: NSObject {
         case .mic(let on, let by):
             if on { mutedIDs.remove(by) } else { mutedIDs.insert(by) }
         case .newHost(let id, _, _):
-            if id == GKLocalPlayer.local.gamePlayerID { isHost = true }
+            if id == GKLocalPlayer.local.gamePlayerID { isHost = true; hostID = nil } else { hostID = id }
+            keepAddingPlayers()   // the new host lets people in from now on
+            refreshPlayers()
         default:
             break
         }
@@ -275,6 +421,8 @@ final class GameCenterSession: NSObject {
     }
 
     private func playerLeft(_ id: String) {
+        lastSeen[id] = nil
+        if id == hostID { hostID = nil }   // the host dropped without passing it on: the smallest id lets people in
         GroupVoice.shared.remove(id)
         others[id] = nil
         order.removeAll { $0 == id }
@@ -290,8 +438,13 @@ final class GameCenterSession: NSObject {
 
     private func refreshPlayers() {
         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-            players = [me] + order.compactMap { others[$0] }
+            players = [me] + order.compactMap { id in
+                guard var p = others[id] else { return nil }
+                p.isHost = (id == hostID)
+                return p
+            }
         }
+        if players.count >= 2 { nobodyFound = false }
     }
 
     /// The same UUID on every phone for one Game Center player.
@@ -318,6 +471,10 @@ extension GameCenterSession: GKMatchDelegate {
             GroupVoice.shared.receive(data.dropFirst(), from: id)
             return
         }
+        if data.first == Self.pingTag {                  // "I'm here" from that phone
+            Task { @MainActor in self.heard(id) }
+            return
+        }
         guard let message = try? JSONDecoder().decode(GroupMessage.self, from: data) else {
             print("🎮 GameCenter: got a message this version can't read (other phone has a different build?)")
             return
@@ -333,8 +490,10 @@ extension GameCenterSession: GKMatchDelegate {
             case .connected:
                 self.status = .connected
                 self.sayHello()          // the newcomer needs to know who I am
+                self.restartAdding()     // start looking fresh (the old look may be stuck)
             case .disconnected:
                 self.playerLeft(id)
+                self.keepAddingPlayers()
             default:
                 break
             }

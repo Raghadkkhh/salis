@@ -29,7 +29,8 @@ struct CarGameView: View {
                 nextBump: viewModel.nextBump,
                 atBump: viewModel.state == .atBump,
                 breath: (viewModel.liveDB - viewModel.floorDB) / 30,
-                nudge: viewModel.speakNudge
+                nudge: viewModel.speakNudge,
+                stalledWord: viewModel.stalledWord
             )
             .ignoresSafeArea()
 
@@ -42,6 +43,23 @@ struct CarGameView: View {
             }
             .padding(.horizontal, SalisSpacing.screenMargin)
             .padding(.bottom, SalisSpacing.md)
+
+            if let number = viewModel.countdownNumber {
+                VStack(spacing: SalisSpacing.sm) {
+                    Text("استعد")
+                        .font(.system(.title3, weight: .semibold))
+                        .foregroundStyle(Color("Indigo50"))
+                    Text("\(number)")
+                        .font(.system(size: 64, weight: .bold, design: .rounded))
+                        .foregroundStyle(Color.white)
+                        .contentTransition(.numericText(countsDown: true))
+                        .frame(width: 130, height: 130)
+                        .background(Circle().fill(Color("Indigo500")))
+                        .overlay(Circle().stroke(Color("Yellow500"), lineWidth: 4))
+                }
+                .animation(.easeInOut(duration: 0.3), value: number)
+                .allowsHitTesting(false)
+            }
 
             #if DEBUG
             if showsDebugTools { debugOverlay }
@@ -224,7 +242,7 @@ struct CarGameView: View {
                     .foregroundStyle(Color("Indigo50"))
                 Text(viewModel.message ?? viewModel.hint ?? " ")
                     .font(SalisFont.caption)
-                    .foregroundStyle(viewModel.message == nil ? Color("Indigo100") : Color("Coral400"))
+                    .foregroundStyle(viewModel.message == nil ? Color("Indigo50") : Color("Coral400"))
                     .fixedSize(horizontal: false, vertical: true)
                 if viewModel.isRunning {
                     Text("الميكروفون نشط")
@@ -252,7 +270,7 @@ struct CarGameView: View {
         case .idle:         return "جاهز"
         case .calibrating:  return "اهدأ لحظة"
         case .driving:      return "تكلّم بوضوح"
-        case .atBump:       return "خذ نفس"
+        case .atBump:       return "شهيق ثم زفير"
         case .sentenceDone: return "أحسنت!"
         case .finished:     return "خلّصت!"
         }
@@ -262,7 +280,7 @@ struct CarGameView: View {
         carDialog(
             icon: "rectangle.portrait.and.arrow.right",
             title: "تبي تطلع؟",
-            message: "النجوم اللي جمعتها بتنحفظ.",
+            message: "بتشوف نتيجتك لين هنا.",
             stayTitle: "بكمل اللعبة",
             onStay: {
                 showExitAlert = false
@@ -464,6 +482,7 @@ private struct PlayRoadView: View {
     let atBump: Bool
     let breath: Double
     let nudge: Int
+    var stalledWord: String? = nil
 
     private let focal: CGFloat = 260
     private let noseOffset: CGFloat = 50
@@ -533,10 +552,22 @@ private struct PlayRoadView: View {
                 CarShape()
                     .frame(width: w * 0.26, height: w * 0.23)
                     .position(x: cx, y: carY)
+
+                if let word = stalledWord {
+                    StalledWordPill(word: word, nudge: nudge)
+                        .position(x: cx, y: tagY(horizon: horizon, carY: carY))
+                        .transition(.scale.combined(with: .opacity))
+                }
             }
         }
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityHidden(true)
+    }
+
+    /// نفس مكان لوحة «شهيق ثم زفير» عند المطب: فوق خط المطب اللي عند مقدمة السيارة
+    private func tagY(horizon: CGFloat, carY: CGFloat) -> CGFloat {
+        let s = scale(noseOffset)
+        return screenY(s, horizon, carY) - (18 * s / 2) - 28
     }
 
     private func wave(color: Color, top: CGFloat, w: CGFloat, h: CGFloat) -> some View {
@@ -544,6 +575,33 @@ private struct PlayRoadView: View {
             .fill(color)
             .frame(width: w, height: h - top)
             .position(x: w / 2, y: top + (h - top) / 2)
+    }
+}
+
+/// الكلمة اللي وقف عندها: لوحة صفراء بنفس شكل ومكان لوحة «شهيق ثم زفير»، وتهتز مع الاهتزاز
+private struct StalledWordPill: View {
+    let word: String
+    let nudge: Int
+
+    var body: some View {
+        Text("قل: \(word)")
+            .font(SalisFont.secondary.weight(.bold))
+            .foregroundStyle(Color("Navy800"))
+            .padding(.horizontal, SalisSpacing.sm)
+            .padding(.vertical, SalisSpacing.xs)
+            .background(Color("Yellow500"), in: RoundedRectangle(cornerRadius: SalisRadius.button))
+            .fixedSize()
+            .keyframeAnimator(initialValue: CGFloat(0), trigger: nudge) { content, x in
+                content.offset(x: x)
+            } keyframes: { _ in
+                KeyframeTrack {
+                    LinearKeyframe(12, duration: 0.05)
+                    LinearKeyframe(-12, duration: 0.1)
+                    LinearKeyframe(8, duration: 0.1)
+                    LinearKeyframe(-8, duration: 0.1)
+                    LinearKeyframe(0, duration: 0.05)
+                }
+            }
     }
 }
 
@@ -582,7 +640,7 @@ private struct BumpBand: View {
             .frame(height: max(height, 1))
 
             if active {
-                Text("خذ نفس")
+                Text("شهيق ثم زفير")
                     .font(SalisFont.caption.weight(.bold))
                     .foregroundStyle(Color("Navy800"))
                     .padding(.horizontal, SalisSpacing.sm)
